@@ -17,12 +17,24 @@ const TEMPLATES = {
       epA:[63,86],genA:[46,106],sabA:[73,133],epB:[86,88],genB:[90,116],sabB:[93,142],
       hanA:[138,88],jarA:[129,116],sabC:[112,141],hanB:[170,86],jarB:[176,119],sabD:[193,140]},
     anims:{
-      trot:{nom:"Trot",ips:10,frames:8,params:{foulee:[22,5,40,"Foulée"],genoux:[26,0,70,"Genoux"],rebond:[2,0,4,"Rebond"],tete:[4,0,10,"Tête"]},
-        f(t,P){const a={},leg=(u,l,ph,ar)=>{const s=Math.max(0,Math.cos(t+ph));a[u]=Math.sin(t+ph)*P.foulee*(ar?.8:1);a[l]=ar?s*P.genoux*.6:-s*P.genoux;};
-          leg("avG_h","avG_b",0,0);leg("arD_h","arD_b",0,1);leg("avD_h","avD_b",Math.PI,0);leg("arG_h","arG_b",Math.PI,1);
+      trot:{nom:"Trot",ips:10,frames:8,params:{foulee:[18,6,30,"Enjambée"],levee:[7,0,15,"Levée des sabots"],tete:[4,0,10,"Tête"]},
+        f(t,P){
+          // Un cycle : chaque diagonale est en appui la moitié du temps. Pendant l'appui, le sabot reste au sol et glisse vers l'arrière ;
+          // hors appui, il revient vers l'avant en décrivant un arc. Le corps se place assez bas pour que les sabots d'appui touchent le sol.
+          const J=TEMPLATES.cheval.joints,GY=J.sabB[1],p=t/(2*Math.PI),S=P.foulee,L=P.levee;
+          const pat=CHEVAL_PATTES.map(q=>{const ph=(((p+q.phase)%1)+1)%1;let x,y,appui;
+            // centre : position moyenne du sabot par rapport au repos (les pattes arrière sont déjà très tendues au repos)
+            if(ph<.5){const u=ph/.5;x=q.centre+S*(u-.5);y=0;appui=true;}
+            else{const v=(ph-.5)/.5;x=q.centre+S*(.5-v);y=-L*Math.sin(Math.PI*v);appui=false;}
+            return {...q,hx:J[q.sabot][0]+x,hy:GY+y,appui};});
+          let oy=-1e9;
+          for(const q of pat)if(q.appui){const dx=q.hx-J[q.pivot][0],R=legLen(q)*KAPPA;oy=Math.max(oy,GY-Math.sqrt(Math.max(0,R*R-dx*dx))-J[q.pivot][1]);}
+          oy=Math.ceil(oy); // entier : frameAt arrondit le décalage, on arrondit donc vers le bas de la portée pour garder le sabot au sol
+          const a={};
+          for(const q of pat){const s=solveLeg(J,q,oy,q.hx,q.hy);a[q.nom+"_h"]=s.h;a[q.nom+"_b"]=s.b;}
           a.cou=Math.sin(2*t)*P.tete*.6;a.tete=-Math.sin(2*t)*P.tete*.4;a.queue=Math.sin(2*t+1)*P.tete*1.5;
-          return {off:[0,-P.rebond*Math.abs(Math.cos(t))],ang:a};}},
-      pas:{nom:"Pas",ips:8,frames:8,params:{foulee:[14,5,30,"Foulée"],genoux:[30,0,60,"Genoux"],rebond:[1,0,3,"Rebond"],tete:[6,0,12,"Tête"]},
+          return {off:[0,oy],ang:a};}},
+          pas:{nom:"Pas",ips:8,frames:8,params:{foulee:[14,5,30,"Foulée"],genoux:[30,0,60,"Genoux"],rebond:[1,0,3,"Rebond"],tete:[6,0,12,"Tête"]},
         f(t,P){const a={},Q=Math.PI/2,leg=(u,l,ph,ar)=>{const s=Math.max(0,Math.cos(t+ph));a[u]=Math.sin(t+ph)*P.foulee;a[l]=ar?s*P.genoux*.6:-s*P.genoux;};
           leg("arG_h","arG_b",0,1);leg("avG_h","avG_b",Q,0);leg("arD_h","arD_b",2*Q,1);leg("avD_h","avD_b",3*Q,0);
           a.cou=Math.sin(2*t)*P.tete*.7;a.tete=-Math.sin(2*t)*P.tete*.3;a.queue=Math.sin(t)*3;
@@ -82,6 +94,32 @@ const TEMPLATES = {
     },
   },
 };
+
+// Cheval : quatre pattes (pivot haut, genou, sabot). Diagonales en phase : avG+arD et avD+arG (déphasées d'une demi-période)
+const CHEVAL_PATTES=[
+  {nom:"avG",pivot:"epA",genou:"genA",sabot:"sabA",phase:0,centre:-12},
+  {nom:"arD",pivot:"hanB",genou:"jarB",sabot:"sabD",phase:0,centre:3},
+  {nom:"avD",pivot:"epB",genou:"genB",sabot:"sabB",phase:.5,centre:-12},
+  {nom:"arG",pivot:"hanA",genou:"jarA",sabot:"sabC",phase:.5,centre:3},
+];
+const KAPPA=.97; // une patte d'appui reste très légèrement fléchie
+const dist2=(a,b)=>Math.hypot(b[0]-a[0],b[1]-a[1]);
+const ang2=(a,b)=>Math.atan2(b[1]-a[1],b[0]-a[0]);
+const wrapA=a=>Math.atan2(Math.sin(a),Math.cos(a));
+function legLen(q){const J=TEMPLATES.cheval.joints;return dist2(J[q.pivot],J[q.genou])+dist2(J[q.genou],J[q.sabot]);}
+// Cinématique inverse à deux os : rotations (en degrés) de l'os haut et de l'os bas pour poser le sabot en (hx,hy)
+function solveLeg(J,q,oy,hx,hy){
+  const P=[J[q.pivot][0],J[q.pivot][1]+oy],H=[hx,hy],G0=J[q.genou],S0=J[q.sabot];
+  const L1=dist2(J[q.pivot],G0),L2=dist2(G0,S0);
+  const d=Math.min(dist2(P,H),(L1+L2)*.999);
+  const base=ang2(P,H),cosA=(L1*L1+d*d-L2*L2)/(2*L1*d),al=Math.acos(Math.max(-1,Math.min(1,cosA)));
+  const phiRest=ang2(J[q.pivot],G0);
+  // deux solutions (genou en avant ou en arrière) : on garde celle qui est la plus proche du repos
+  const c=[base+al,base-al].sort((u,v)=>Math.abs(wrapA(u-phiRest))-Math.abs(wrapA(v-phiRest)))[0];
+  const K=[P[0]+L1*Math.cos(c),P[1]+L1*Math.sin(c)];
+  const d1=wrapA(c-phiRest), d2=wrapA((ang2(K,H)-ang2(G0,S0))-d1);
+  return {h:d1*180/Math.PI,b:d2*180/Math.PI};
+}
 
 const M = {
   mul:(m,n)=>[m[0]*n[0]+m[2]*n[1],m[1]*n[0]+m[3]*n[1],m[0]*n[2]+m[2]*n[3],m[1]*n[2]+m[3]*n[3],m[0]*n[4]+m[2]*n[5]+m[4],m[1]*n[4]+m[3]*n[5]+m[5]],
