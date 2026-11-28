@@ -1,0 +1,241 @@
+<title>Trotteur</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Silkscreen&family=Inter:wght@400;600&display=swap">
+<style>
+/* Établi d'atelier : outil en colonnes (rigging / animation), cuir et laiton, un seul accent */
+:root{
+  --bg:#f3eee6; --panel:#fbf8f3; --fg:#2b2119; --muted:#7a6a5c; --line:#ddd2c4;
+  --accent:#b5541c; --accent-fg:#fff; --checker:#ebe3d8; --sky:#e9dcc3; --ground:#c9a77a;
+  --font-display:"Silkscreen",ui-monospace,monospace; --font-body:"Inter",system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#1d1814; --panel:#26201b; --fg:#efe6da; --muted:#a8988a; --line:#3e352d;
+  --accent:#e0803f; --accent-fg:#1d1814; --checker:#2e2721; --sky:#3a3026; --ground:#6b5137; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#1d1814; --panel:#26201b; --fg:#efe6da; --muted:#a8988a; --line:#3e352d;
+  --accent:#e0803f; --accent-fg:#1d1814; --checker:#2e2721; --sky:#3a3026; --ground:#6b5137; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--font-body);line-height:1.45}
+.wrap{max-width:1100px;margin:0 auto;padding-block:20px 40px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  display:grid;gap:16px}
+h1{font-family:var(--font-display);font-weight:400;font-size:1.7rem;margin:0;letter-spacing:.02em}
+h2{font-family:var(--font-display);font-weight:400;font-size:.95rem;margin:0;letter-spacing:.06em;text-transform:uppercase}
+.lead{color:var(--muted);margin:4px 0 0;max-width:65ch}
+.cols{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px}
+@media (max-width:800px){.cols{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:14px;min-width:0;display:grid;gap:12px;align-content:start}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,.file{font:inherit;font-size:.9rem;border:1px solid var(--line);background:var(--bg);color:var(--fg);padding:6px 11px;border-radius:4px;cursor:pointer}
+button.on{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.file input{display:none}
+label.chk{display:flex;gap:6px;align-items:center;font-size:.88rem}
+select{font:inherit;font-size:.9rem;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:4px;padding:5px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.stage{background-color:var(--checker);background-image:linear-gradient(45deg,var(--bg) 25%,transparent 25%,transparent 75%,var(--bg) 75%),linear-gradient(45deg,var(--bg) 25%,transparent 25%,transparent 75%,var(--bg) 75%);
+  background-size:16px 16px;background-position:0 0,8px 8px;border-radius:4px;overflow:auto;display:flex;justify-content:center}
+canvas{image-rendering:pixelated;display:block;touch-action:none;max-width:100%}
+.sliders{display:grid;grid-template-columns:auto minmax(0,1fr) 4ch;gap:6px 10px;align-items:center;font-size:.88rem}
+.sliders output{font-variant-numeric:tabular-nums;text-align:right;color:var(--muted)}
+input[type=range]{width:100%;accent-color:var(--accent)}
+.hint{font-size:.82rem;color:var(--muted);margin:0}
+#sheetImg{max-width:100%;image-rendering:pixelated;background:var(--checker)}
+textarea{width:100%;box-sizing:border-box;min-height:90px;font:12px ui-monospace,monospace;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:4px}
+.legend{display:flex;flex-wrap:wrap;gap:6px;font-size:.78rem}
+.legend span{display:inline-flex;align-items:center;gap:4px;padding:2px 6px;border-radius:3px;border:1px solid var(--line);cursor:pointer}
+.legend span.sel{outline:2px solid var(--accent)}
+.legend i{width:10px;height:10px;border-radius:2px;display:inline-block}
+.road{background:linear-gradient(var(--sky) 0 82%,var(--ground) 82%);border-radius:4px;overflow:hidden;display:flex;justify-content:center}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Trotteur</h1>
+    <p class="lead">Choisis un squelette, pose-le sur ton sprite, et l'application calcule l'animation toute seule. Tout se passe dans la page, sans IA.</p>
+  </header>
+
+  <div class="cols">
+    <section class="panel">
+      <h2>1 · Squelette et sprite</h2>
+      <div class="seg" id="tplBtns" role="group" aria-label="Type de squelette"></div>
+      <div class="row">
+        <button id="btnSample">Reprendre l'exemple</button>
+        <label class="file"><input type="file" id="file" accept="image/*">Charger mon sprite…</label>
+        <label class="chk"><input type="checkbox" id="chkBg">Retirer la couleur du coin</label>
+      </div>
+      <div class="row">
+        <button id="modeMove" class="on">Déplacer les articulations</button>
+        <button id="modePaint">Peindre les zones</button>
+        <label class="chk"><input type="checkbox" id="chkSkin" checked>Zones colorées</label>
+      </div>
+      <div class="legend" id="legend"></div>
+      <p class="hint" id="hintMode"></p>
+      <div class="stage"><canvas id="ed"></canvas></div>
+      <div class="row"><button id="btnResetPaint">Effacer la peinture</button><button id="btnResetRig">Repositionner le squelette</button></div>
+    </section>
+
+    <section class="panel">
+      <h2>2 · Animation</h2>
+      <div class="seg" id="animBtns" role="group" aria-label="Animation"></div>
+      <div class="stage"><canvas id="pv"></canvas></div>
+      <div class="row">
+        <button id="btnPlay" class="on">Pause</button>
+        <label class="chk"><input type="checkbox" id="chkGhost">Squelette en filigrane</label>
+        <label class="chk"><input type="checkbox" id="chkMirror">Vers la droite</label>
+        <select id="selZoom" aria-label="Zoom"><option value="1">×1</option><option value="2">×2</option><option value="3">×3</option><option value="4">×4</option></select>
+      </div>
+      <div class="sliders" id="sliders"></div>
+      <h2>3 · Planche</h2>
+      <p class="hint">Appui long (téléphone) ou clic droit (ordinateur) pour enregistrer l'image. Les images vont de gauche à droite.</p>
+      <img id="sheetImg" alt="Planche d'images de l'animation">
+      <details><summary class="hint">Squelette et rigging (JSON)</summary>
+        <textarea id="json" readonly></textarea>
+        <div class="row"><button id="btnCopy">Copier</button></div>
+      </details>
+    </section>
+  </div>
+
+  <section class="panel">
+    <h2>Essai : la diligence de Farmwest</h2>
+    <p class="hint">La caisse et les roues viennent du jeu (profil gauche, le profil droit en est le miroir). Le cheval est celui du squelette « Cheval » ci-dessus : tes réglages de trot s'appliquent ici.</p>
+    <div class="road"><canvas id="dil"></canvas></div>
+    <div class="row">
+      <label class="chk"><input type="checkbox" id="chkDilMirror">Vers la droite</label>
+      <label class="chk"><input type="checkbox" id="chkDilStop">À l'arrêt</label>
+      <select id="selDilZoom" aria-label="Taille"><option value="0.5">Taille du jeu ×2</option><option value="1" selected>Image d'origine</option></select>
+    </div>
+  </section>
+</div>
+
+<script>
+__CORE__
+const SAMPLES={cheval:"__CHEVAL__",humain:"__HUMAIN__",humainObjet:"__HUMAINOBJET__"};
+const CAISSE="__CAISSE__",ROUE="__ROUE__";
+const PALETTE=["#e63946","#f4a3aa","#a05195","#d6a2cf","#3f88c5","#9cc9ef","#2a9d8f","#8fd9cf","#8a5a44","#d9822b","#e8c547","#c9b458","#6a994e","#bc4749"];
+const $=id=>document.getElementById(id);
+const ed=$("ed"),ectx=ed.getContext("2d"),pv=$("pv"),pctx=pv.getContext("2d");
+let tid="cheval",aid="trot",T=TEMPLATES[tid],params={},cache={};
+let W=0,H=0,data=null,srcCv=null,joints={},owner=null,dil=null,paint=null,mode="move",paintBone=null,playing=true,ES=3,PAD=8;
+let isSample=true,rendered=[],anim=null,cur=0,last=0;
+const colorOf=k=>PALETTE[k%PALETTE.length];
+
+function toCanvas(src,cb){const im=new Image();im.onload=()=>{const c=document.createElement("canvas");c.width=im.width;c.height=im.height;c.getContext("2d").drawImage(im,0,0);cb(c);};im.src=src;}
+function loadSprite(src,sample){
+  toCanvas(src,c=>{const x=c.getContext("2d"),d=x.getImageData(0,0,c.width,c.height);
+    if($("chkBg").checked&&!sample){const p=d.data,r=p[0],g=p[1],b=p[2];for(let i=0;i<p.length;i+=4)if(Math.abs(p[i]-r)+Math.abs(p[i+1]-g)+Math.abs(p[i+2]-b)<40)p[i+3]=0;x.putImageData(d,0,0);}
+    W=c.width;H=c.height;data=d.data;srcCv=c;isSample=sample;
+    joints=fitRig(T,W,H,data,sample);paint=new Int8Array(W*H).fill(-1);
+    PAD=Math.max(6,Math.round(Math.max(W,H)*(T.pad||.2)));
+    ES=Math.max(1,Math.min(12,Math.floor(560/Math.max(W,H*.8))));ed.width=W*ES;ed.height=H*ES;
+    reskin();});}
+function reskin(){owner=computeSkin(T.bones,W,H,data,joints,paint);dil=dilate(T.bones,W,H,data,owner,2);drawEditor();rebuild();}
+
+// ---------- éditeur ----------
+function drawEditor(){if(!data)return;
+  ectx.clearRect(0,0,ed.width,ed.height);ectx.imageSmoothingEnabled=false;ectx.drawImage(srcCv,0,0,W*ES,H*ES);
+  if($("chkSkin").checked){ectx.globalAlpha=.45;
+    for(let y=0;y<H;y++)for(let x=0;x<W;x++){const o=owner[y*W+x];if(o<0)continue;ectx.fillStyle=colorOf(o);ectx.fillRect(x*ES,y*ES,ES,ES);}
+    ectx.globalAlpha=1;}
+  ectx.lineWidth=2;
+  T.bones.forEach((b,k)=>{const A=joints[b.a],B=joints[b.b];ectx.strokeStyle=colorOf(k);ectx.beginPath();ectx.moveTo(A[0]*ES,A[1]*ES);ectx.lineTo(B[0]*ES,B[1]*ES);ectx.stroke();});
+  for(const k in joints){const [x,y]=joints[k];ectx.beginPath();ectx.arc(x*ES,y*ES,Math.max(4,Math.min(7,ES*1.2)),0,7);ectx.fillStyle="#fff";ectx.fill();ectx.strokeStyle="#2b2119";ectx.stroke();}}
+let drag=null,painting=false;
+function evPos(e){const r=ed.getBoundingClientRect();return[(e.clientX-r.left)*(ed.width/r.width)/ES,(e.clientY-r.top)*(ed.height/r.height)/ES];}
+function paintAt(x,y){const k=T.bones.findIndex(b=>b.id===paintBone),rad=Math.max(1,Math.round(W/80));
+  for(let j=-rad;j<=rad;j++)for(let i=-rad;i<=rad;i++){const X=Math.floor(x)+i,Y=Math.floor(y)+j;
+    if(X<0||Y<0||X>=W||Y>=H||data[(Y*W+X)*4+3]<20)continue;paint[Y*W+X]=k;owner[Y*W+X]=k;}}
+ed.addEventListener("pointerdown",e=>{if(!data)return;const [x,y]=evPos(e);ed.setPointerCapture(e.pointerId);
+  if(mode==="move"){let best=null,bd=Math.max(2,16/ES);for(const k in joints){const d=Math.hypot(joints[k][0]-x,joints[k][1]-y);if(d<bd){bd=d;best=k;}}drag=best;}
+  else{painting=true;paintAt(x,y);drawEditor();}});
+ed.addEventListener("pointermove",e=>{if(!drag&&!painting)return;const [x,y]=evPos(e);
+  if(drag){joints[drag]=[Math.round(Math.max(0,Math.min(W,x))),Math.round(Math.max(0,Math.min(H,y)))];owner=computeSkin(T.bones,W,H,data,joints,paint);drawEditor();}
+  else{paintAt(x,y);drawEditor();}});
+const endEdit=()=>{if(drag||painting){drag=null;painting=false;reskin();}};
+ed.addEventListener("pointerup",endEdit);ed.addEventListener("pointercancel",endEdit);
+
+// ---------- animation ----------
+function rebuild(){if(!data)return;anim=T.anims[aid];const n=+params.frames;
+  const ctx={bones:T.bones,W,H,d:data,joints,owner,dil};
+  rendered=[];for(let i=0;i<n;i++){const f=frameAt(anim,i,n,params),r=renderFrame(ctx,f,PAD),c=document.createElement("canvas");
+    c.width=r.w;c.height=r.h;c.getContext("2d").putImageData(new ImageData(r.data,r.w,r.h),0,0);rendered.push({cv:c,world:r.world});}
+  const OW=W+PAD*2,OH=H+PAD*2,mir=$("chkMirror").checked,sh=document.createElement("canvas");sh.width=OW*n;sh.height=OH;const sx=sh.getContext("2d");
+  rendered.forEach((r,i)=>{sx.save();if(mir){sx.translate(OW*(i+1),0);sx.scale(-1,1);sx.drawImage(r.cv,0,0);}else sx.drawImage(r.cv,OW*i,0);sx.restore();});
+  $("sheetImg").src=sh.toDataURL("image/png");
+  $("json").value=JSON.stringify({squelette:T.nom,animation:anim.nom,images:n,imagesParSeconde:+params.ips,reglages:params,
+    tailleImage:[OW,OH],articulations:joints,os:T.bones.map(b=>({id:b.id,parent:b.p,de:b.a,vers:b.b}))},null,1);
+  if(tid==="cheval")horseFrames=rendered.map(r=>r.cv),horsePad=PAD,horseIps=+params.ips;
+  cur=cur%n;}
+function drawPreview(){if(!rendered.length)return;const z=+$("selZoom").value,c0=rendered[0].cv;
+  if(pv.width!==c0.width*z||pv.height!==c0.height*z){pv.width=c0.width*z;pv.height=c0.height*z;}
+  const r=rendered[cur%rendered.length];pctx.clearRect(0,0,pv.width,pv.height);pctx.imageSmoothingEnabled=false;
+  pctx.save();if($("chkMirror").checked){pctx.translate(pv.width,0);pctx.scale(-1,1);}
+  pctx.drawImage(r.cv,0,0,pv.width,pv.height);
+  if($("chkGhost").checked){pctx.lineWidth=2;pctx.globalAlpha=.85;
+    T.bones.forEach((b,k)=>{const m=r.world[b.id],A=M.ap(m,...joints[b.a]),B=M.ap(m,...joints[b.b]);
+      pctx.strokeStyle=colorOf(k);pctx.beginPath();pctx.moveTo(A[0]*z,A[1]*z);pctx.lineTo(B[0]*z,B[1]*z);pctx.stroke();
+      pctx.fillStyle="#fff";pctx.beginPath();pctx.arc(B[0]*z,B[1]*z,2.5,0,7);pctx.fill();});pctx.globalAlpha=1;}
+  pctx.restore();}
+
+// ---------- essai diligence ----------
+let horseFrames=null,horsePad=8,horseIps=10,caisse=null,roue=null;
+const WHEELS=[[222,211,40],[370,201,50]],HORSE_AT=[1,107],CELL=[432,253];
+toCanvas(CAISSE,c=>caisse=c);toCanvas(ROUE,c=>roue=c);
+function prepHorse(){ // cheval par défaut si l'on travaille sur un autre squelette
+  const t=TEMPLATES.cheval;toCanvas(SAMPLES.cheval,c=>{const d=c.getContext("2d").getImageData(0,0,c.width,c.height).data,w=c.width,h=c.height;
+    const j=fitRig(t,w,h,d,true),o=computeSkin(t.bones,w,h,d,j,null),dl=dilate(t.bones,w,h,d,o,2),a=t.anims.trot,P={frames:8,ips:10};
+    for(const k in a.params)P[k]=a.params[k][0];const pad=Math.max(6,Math.round(Math.max(w,h)*t.pad));
+    if(horseFrames)return;horsePad=pad;horseFrames=[];
+    for(let i=0;i<8;i++){const r=renderFrame({bones:t.bones,W:w,H:h,d,joints:j,owner:o,dil:dl},frameAt(a,i,8,P),pad),cv=document.createElement("canvas");
+      cv.width=r.w;cv.height=r.h;cv.getContext("2d").putImageData(new ImageData(r.data,r.w,r.h),0,0);horseFrames.push(cv);}});}
+const dc=$("dil"),dctx=dc.getContext("2d");let roadX=0,dilFrame=0,dilLast=0,wheelA=0,lastT=0;
+function drawDiligence(t){if(!caisse||!roue||!horseFrames)return;
+  const z=+$("selDilZoom").value,mir=$("chkDilMirror").checked,stop=$("chkDilStop").checked,dt=lastT?Math.min(.1,(t-lastT)/1000):0;lastT=t;
+  const Wd=Math.round(CELL[0]*z),Hd=Math.round((CELL[1]+16)*z);if(dc.width!==Wd||dc.height!==Hd){dc.width=Wd;dc.height=Hd;}
+  const speed=stop?0:horseIps*12; // pixels d'image par seconde, calés sur le rythme du trot
+  roadX=(roadX+speed*dt)%40;wheelA+=speed*dt;
+  if(!stop&&t-dilLast>1000/horseIps){dilFrame++;dilLast=t;}
+  dctx.clearRect(0,0,dc.width,dc.height);dctx.imageSmoothingEnabled=false;dctx.save();
+  if(mir){dctx.translate(dc.width,0);dctx.scale(-1,1);}dctx.scale(z,z);
+  // cailloux de la route qui défilent (vers la droite quand on va à gauche)
+  dctx.fillStyle="rgba(80,55,30,.35)";for(let x=-40;x<CELL[0]+40;x+=40)dctx.fillRect(Math.round(x+roadX),CELL[1]+6,6,3);
+  const n=horseFrames.length,f=stop?0:dilFrame%n,ph=f/n,cb=stop?0:Math.round(Math.sin(ph*Math.PI*4)*.6);
+  dctx.drawImage(caisse,0,cb);
+  const hf=horseFrames[f];dctx.drawImage(hf,HORSE_AT[0]-horsePad,HORSE_AT[1]-horsePad);
+  for(const [wx,wy,r] of WHEELS){dctx.save();dctx.translate(wx,wy+cb*0);dctx.rotate(-wheelA/r);dctx.drawImage(roue,-r,-r,2*r,2*r);dctx.restore();}
+  dctx.restore();}
+
+function loop(t){if(playing&&anim&&t-last>1000/params.ips){cur++;last=t;}drawPreview();drawDiligence(t);requestAnimationFrame(loop);}
+requestAnimationFrame(loop);
+
+// ---------- contrôles ----------
+function buildTplButtons(){const box=$("tplBtns");box.innerHTML="";
+  for(const k in TEMPLATES){const b=document.createElement("button");b.textContent=TEMPLATES[k].nom;b.classList.toggle("on",k===tid);b.onclick=()=>selectTemplate(k);box.appendChild(b);}}
+function buildAnimButtons(){const box=$("animBtns");box.innerHTML="";
+  for(const k in T.anims){const b=document.createElement("button");b.textContent=T.anims[k].nom;b.classList.toggle("on",k===aid);b.onclick=()=>selectAnim(k);box.appendChild(b);}}
+function buildSliders(){const A=T.anims[aid],box=$("sliders");box.innerHTML="";
+  const defs=Object.assign({frames:[A.frames,4,16,"Images"],ips:[A.ips,3,20,"Vitesse"]},A.params);params={};
+  for(const k in defs){const [v,mn,mx,lab]=defs[k];params[k]=v;
+    box.insertAdjacentHTML("beforeend",`<label for="s_${k}">${lab}</label><input type="range" id="s_${k}" min="${mn}" max="${mx}" step="${k==="frames"?2:1}" value="${v}"><output id="o_${k}">${v}</output>`);
+    $("s_"+k).addEventListener("input",e=>{params[k]=+e.target.value;$("o_"+k).textContent=e.target.value;if(k!=="ips")rebuild();else if(tid==="cheval")horseIps=params.ips;});}}
+function buildLegend(){const box=$("legend");box.innerHTML="";
+  T.bones.forEach((b,k)=>{const s=document.createElement("span");s.innerHTML=`<i style="background:${colorOf(k)}"></i>${b.nom}`;s.dataset.id=b.id;
+    s.onclick=()=>{paintBone=b.id;setMode("paint");};box.appendChild(s);});paintBone=T.bones.find(b=>!b.p).id;}
+function setMode(m){mode=m;$("modeMove").classList.toggle("on",m==="move");$("modePaint").classList.toggle("on",m==="paint");
+  $("legend").querySelectorAll("span").forEach(s=>s.classList.toggle("sel",m==="paint"&&s.dataset.id===paintBone));
+  const nm=(T.bones.find(b=>b.id===paintBone)||{}).nom;
+  $("hintMode").textContent=m==="move"?"Glisse les points ronds sur les articulations de ton image. Les couleurs montrent quel morceau suit quel os."
+    :`Peins les pixels qui doivent suivre « ${nm} ». Touche un autre os dans la légende pour changer.`;
+  if(m==="paint")$("chkSkin").checked=true;drawEditor();}
+function selectTemplate(k){tid=k;T=TEMPLATES[k];aid=Object.keys(T.anims)[0];buildTplButtons();buildAnimButtons();buildSliders();buildLegend();setMode("move");
+  $("selZoom").value=Math.max(T.size[0],T.size[1])>120?"2":"4";loadSprite(SAMPLES[T.sample],true);}
+function selectAnim(k){aid=k;buildAnimButtons();buildSliders();rebuild();}
+$("modeMove").onclick=()=>setMode("move");$("modePaint").onclick=()=>setMode("paint");$("chkSkin").onchange=drawEditor;
+$("btnSample").onclick=()=>loadSprite(SAMPLES[T.sample],true);
+$("file").onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>loadSprite(r.result,false);r.readAsDataURL(f);e.target.value="";};
+$("btnResetPaint").onclick=()=>{paint.fill(-1);reskin();};
+$("btnResetRig").onclick=()=>{joints=fitRig(T,W,H,data,isSample);reskin();};
+$("btnPlay").onclick=()=>{playing=!playing;$("btnPlay").textContent=playing?"Pause":"Lecture";$("btnPlay").classList.toggle("on",playing);};
+$("chkMirror").addEventListener("input",rebuild);
+$("btnCopy").onclick=()=>{navigator.clipboard.writeText($("json").value).catch(()=>$("json").select());};
+prepHorse();selectTemplate("cheval");
+</script>
