@@ -1,4 +1,4 @@
-name: Déploiement VPS (Trotteur)
+name: Déploiement Trotteur (zedtk.com/sprite)
 
 # À chaque push sur main : les tests tournent, puis le site et l'API de la galerie sont copiés sur le VPS
 # (zedtk.com/sprite). Secrets à créer dans GitHub (Settings → Secrets and variables → Actions) :
