@@ -17,6 +17,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createGate } from "./gate.mjs";
 
 const PNG_PREFIX = "data:image/png;base64,";
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -107,7 +108,7 @@ async function writeAtomic(path, data) {
   await rename(tmp, path);
 }
 
-export function createApp({ dataDir, password, now = () => Date.now() }) {
+export function createApp({ dataDir, password, gate = null, now = () => Date.now() }) {
   const itemsDir = join(resolve(dataDir), "items");
   const expected = password ? sha256(password) : null;
   const failures = new Map(); // ip -> { count, since }
@@ -160,6 +161,8 @@ export function createApp({ dataDir, password, now = () => Date.now() }) {
   async function route(req, res, url) {
     const path = url.pathname;
     const method = req.method;
+
+    if (gate && path.startsWith("/api/gate/") && (await gate(req, res, url))) return;
 
     if (path === "/api/auth" && method === "GET") {
       checkAuth(req);
@@ -237,7 +240,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   const dataDir = process.env.DATA_DIR || join(process.cwd(), "data");
   const password = process.env.SPRITE_PASSWORD || "";
   if (!password) console.warn("SPRITE_PASSWORD absent : la galerie est en lecture seule.");
-  createApp({ dataDir, password }).listen(port, "127.0.0.1", () => {
+  const gate = createGate({
+    mots: { noel: process.env.GATE_NOEL_PASSWORD, witchrok: process.env.GATE_WITCHROK_PASSWORD },
+    secret: process.env.GATE_SECRET,
+  });
+  createApp({ dataDir, password, gate }).listen(port, "127.0.0.1", () => {
     console.log(`Trotteur API sur 127.0.0.1:${port}, données dans ${dataDir}`);
   });
 }
