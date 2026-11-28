@@ -14,6 +14,7 @@ import { createHmac, createHash, randomBytes, timingSafeEqual } from "node:crypt
 export const GATE_APPS = {
   noel: { titre: "Un Noël au Vietnam", chemin: "/noel-vietnam/" },
   witchrok: { titre: "Witch'rok", chemin: "/witchrok/" },
+  cocotte: { titre: "La cocotte à Gégé", chemin: "/cocotte/" },
 };
 
 const DUREE_S = 7 * 24 * 3600;

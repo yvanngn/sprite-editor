@@ -241,7 +241,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   const password = process.env.SPRITE_PASSWORD || "";
   if (!password) console.warn("SPRITE_PASSWORD absent : la galerie est en lecture seule.");
   const gate = createGate({
-    mots: { noel: process.env.GATE_NOEL_PASSWORD, witchrok: process.env.GATE_WITCHROK_PASSWORD },
+    mots: {
+      noel: process.env.GATE_NOEL_PASSWORD,
+      witchrok: process.env.GATE_WITCHROK_PASSWORD,
+      cocotte: process.env.GATE_COCOTTE_PASSWORD,
+    },
     secret: process.env.GATE_SECRET,
   });
   createApp({ dataDir, password, gate }).listen(port, "127.0.0.1", () => {

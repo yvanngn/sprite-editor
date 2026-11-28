@@ -104,3 +104,13 @@ test("déconnexion efface le cookie ; application inconnue ignorée", async (t) 
   assert.match(out.headers.get("set-cookie"), /Max-Age=0/);
   assert.equal((await fetch(`${s.base}/api/gate/autre/login`)).status, 404);
 });
+
+test("cocotte : même mécanisme, mot de passe dédié", async (t) => {
+  const s = await start({ noel: "comtam", cocotte: "ggcocotte" });
+  t.after(s.close);
+  assert.equal((await connexion(s.base, "cocotte", "comtam")).headers.get("set-cookie"), null);
+  const r = await connexion(s.base, "cocotte", "ggcocotte");
+  assert.equal(r.headers.get("location"), "/cocotte/");
+  assert.equal((await fetch(`${s.base}/api/gate/cocotte/check`, { headers: { Cookie: cookieDe(r) } })).status, 204);
+  assert.equal((await fetch(`${s.base}/api/gate/noel/check`, { headers: { Cookie: cookieDe(r) } })).status, 401);
+});
