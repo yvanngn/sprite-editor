@@ -46,6 +46,16 @@ textarea{width:100%;box-sizing:border-box;min-height:90px;font:12px ui-monospace
 .legend span.sel{outline:2px solid var(--accent)}
 .legend i{width:10px;height:10px;border-radius:2px;display:inline-block}
 .road{background:linear-gradient(var(--sky) 0 82%,var(--ground) 82%);border-radius:4px;overflow:hidden;display:flex;justify-content:center}
+input[type=text],input[type=password]{font:inherit;font-size:.9rem;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:4px;padding:5px 8px;min-width:0}
+input[type=text]{flex:1 1 180px}input[type=password]{flex:0 1 160px}
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.gallery .card{display:grid;gap:6px;padding:8px;background:var(--bg);border:1px solid var(--line);border-radius:4px;text-align:left}
+.gallery .card:hover{border-color:var(--accent)}
+.gallery .card img{width:100%;height:110px;object-fit:contain;image-rendering:pixelated;background:var(--checker);border-radius:3px}
+.gallery .card b{font-weight:600;font-size:.88rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gallery .card small{color:var(--muted);font-size:.76rem}
+.gallery .card .pick{display:grid;gap:6px;padding:0;border:0;background:none;text-align:left;color:inherit;min-width:0}
+.gallery .card .del{justify-self:start;font-size:.78rem;padding:2px 8px}
 </style>
 
 <div class="wrap">
@@ -105,6 +115,18 @@ textarea{width:100%;box-sizing:border-box;min-height:90px;font:12px ui-monospace
       <select id="selDilZoom" aria-label="Taille"><option value="0.5">Taille du jeu ×2</option><option value="1" selected>Image d'origine</option></select>
     </div>
   </section>
+
+  <section class="panel" id="galerie">
+    <h2>4 · Galerie</h2>
+    <p class="hint">Enregistre ton animation sur le serveur pour la retrouver plus tard. Tout le monde peut voir la galerie ; enregistrer ou supprimer demande le mot de passe.</p>
+    <div class="row">
+      <input type="text" id="galNom" maxlength="80" placeholder="Nom de l'animation" aria-label="Nom de l'animation">
+      <input type="password" id="galPwd" placeholder="Mot de passe" aria-label="Mot de passe" autocomplete="current-password">
+      <button id="btnSave">Enregistrer</button>
+      <span class="hint" id="galMsg" role="status"></span>
+    </div>
+    <div class="gallery" id="gallery"></div>
+  </section>
 </div>
 
 <script>
@@ -116,15 +138,17 @@ const $=id=>document.getElementById(id);
 const ed=$("ed"),ectx=ed.getContext("2d"),pv=$("pv"),pctx=pv.getContext("2d");
 let tid="cheval",aid="trot",T=TEMPLATES[tid],params={},cache={};
 let W=0,H=0,data=null,srcCv=null,joints={},owner=null,dil=null,paint=null,mode="move",paintBone=null,playing=true,ES=3,PAD=8;
-let isSample=true,rendered=[],anim=null,cur=0,last=0;
+let isSample=true,rendered=[],anim=null,cur=0,last=0,restoring=null;
 const colorOf=k=>PALETTE[k%PALETTE.length];
 
 function toCanvas(src,cb){const im=new Image();im.onload=()=>{const c=document.createElement("canvas");c.width=im.width;c.height=im.height;c.getContext("2d").drawImage(im,0,0);cb(c);};im.src=src;}
 function loadSprite(src,sample){
   toCanvas(src,c=>{const x=c.getContext("2d"),d=x.getImageData(0,0,c.width,c.height);
-    if($("chkBg").checked&&!sample){const p=d.data,r=p[0],g=p[1],b=p[2];for(let i=0;i<p.length;i+=4)if(Math.abs(p[i]-r)+Math.abs(p[i+1]-g)+Math.abs(p[i+2]-b)<40)p[i+3]=0;x.putImageData(d,0,0);}
+    if($("chkBg").checked&&!sample&&!restoring){const p=d.data,r=p[0],g=p[1],b=p[2];for(let i=0;i<p.length;i+=4)if(Math.abs(p[i]-r)+Math.abs(p[i+1]-g)+Math.abs(p[i+2]-b)<40)p[i+3]=0;x.putImageData(d,0,0);}
     W=c.width;H=c.height;data=d.data;srcCv=c;isSample=sample;
     joints=fitRig(T,W,H,data,sample);paint=new Int8Array(W*H).fill(-1);
+    if(restoring){ // état enregistré : articulations et peinture d'origine (on garde les défauts pour les os absents)
+      Object.assign(joints,restoring.joints);if(restoring.paint.length===W*H)paint=restoring.paint;restoring=null;}
     PAD=Math.max(6,Math.round(Math.max(W,H)*(T.pad||.2)));
     ES=Math.max(1,Math.min(12,Math.floor(560/Math.max(W,H*.8))));ed.width=W*ES;ed.height=H*ES;
     reskin();});}
@@ -237,5 +261,78 @@ $("btnResetRig").onclick=()=>{joints=fitRig(T,W,H,data,isSample);reskin();};
 $("btnPlay").onclick=()=>{playing=!playing;$("btnPlay").textContent=playing?"Pause":"Lecture";$("btnPlay").classList.toggle("on",playing);};
 $("chkMirror").addEventListener("input",rebuild);
 $("btnCopy").onclick=()=>{navigator.clipboard.writeText($("json").value).catch(()=>$("json").select());};
+// ---------- galerie (serveur) ----------
+// Appels relatifs : la page fonctionne aussi bien à la racine que sous /sprite/.
+const API="api/";
+const b64FromBytes=u8=>{let s="";for(let i=0;i<u8.length;i+=8192)s+=String.fromCharCode(...u8.subarray(i,i+8192));return btoa(s);};
+const bytesFromB64=s=>{const bin=atob(s),u8=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);return u8;};
+function galMsg(t){$("galMsg").textContent=t;}
+function serializeState(){
+  return {template:tid,anim:aid,w:W,h:H,frames:+params.frames,ips:+params.ips,params:Object.assign({},params),
+    joints:Object.assign({},joints),paint:b64FromBytes(new Uint8Array(paint.buffer,paint.byteOffset,paint.byteLength)),
+    sprite:srcCv.toDataURL("image/png")};}
+async function saveItem(){
+  const name=$("galNom").value.trim(),pwd=$("galPwd").value;
+  if(!data)return galMsg("Charge d'abord un sprite.");
+  if(!name)return galMsg("Donne un nom à l'animation.");
+  if(!pwd)return galMsg("Entre le mot de passe.");
+  $("btnSave").disabled=true;galMsg("Enregistrement…");
+  try{
+    const r=await fetch(API+"items",{method:"POST",headers:{"Content-Type":"application/json","X-Sprite-Password":pwd},
+      body:JSON.stringify({name,sheet:$("sheetImg").src,state:serializeState()})});
+    if(r.status===401)return galMsg("Mot de passe incorrect.");
+    if(r.status===503)return galMsg("Enregistrement désactivé sur ce serveur.");
+    if(!r.ok)return galMsg("Échec de l'enregistrement ("+r.status+").");
+    galMsg("Enregistré.");await loadGallery();
+  }catch(e){galMsg("Serveur injoignable.");}
+  finally{$("btnSave").disabled=false;}
+}
+async function openItem(id){
+  try{
+    const st=await (await fetch(API+"items/"+encodeURIComponent(id))).json();
+    if(!TEMPLATES[st.template])return galMsg("Squelette inconnu dans cette version de l'application.");
+    tid=st.template;T=TEMPLATES[tid];aid=T.anims[st.anim]?st.anim:Object.keys(T.anims)[0];
+    buildTplButtons();buildAnimButtons();buildSliders();buildLegend();setMode("move");
+    for(const k in st.params)if(k in params&&typeof st.params[k]==="number"){
+      params[k]=st.params[k];const s=$("s_"+k);if(s)s.value=st.params[k];const o=$("o_"+k);if(o)o.textContent=st.params[k];}
+    horseIps=tid==="cheval"?+params.ips:horseIps;
+    $("selZoom").value=Math.max(T.size[0],T.size[1])>120?"2":"4";
+    restoring={joints:st.joints||{},paint:new Int8Array(bytesFromB64(st.paint||"").buffer)};
+    $("galNom").value=st.name||"";
+    loadSprite(st.sprite,false);
+    galMsg("Chargé : "+(st.name||""));
+    ed.scrollIntoView({behavior:"smooth",block:"center"});
+  }catch(e){galMsg("Impossible de charger cette animation.");}
+}
+async function deleteItem(id,name){
+  const pwd=$("galPwd").value;
+  if(!pwd)return galMsg("Entre le mot de passe pour supprimer.");
+  if(!confirm("Supprimer « "+name+" » de la galerie ?"))return;
+  try{
+    const r=await fetch(API+"items/"+encodeURIComponent(id),{method:"DELETE",headers:{"X-Sprite-Password":pwd}});
+    if(r.status===401)return galMsg("Mot de passe incorrect.");
+    if(!r.ok)return galMsg("Échec de la suppression ("+r.status+").");
+    galMsg("Supprimé.");await loadGallery();
+  }catch(e){galMsg("Serveur injoignable.");}
+}
+async function loadGallery(){
+  const box=$("gallery");
+  let list;
+  try{list=await (await fetch(API+"items")).json();if(!Array.isArray(list))throw 0;}
+  catch(e){box.replaceChildren(Object.assign(document.createElement("p"),{className:"hint",textContent:"Galerie indisponible (serveur non joint)."}));return;}
+  if(!list.length){box.replaceChildren(Object.assign(document.createElement("p"),{className:"hint",textContent:"Aucune animation enregistrée pour l'instant."}));return;}
+  box.replaceChildren(...list.map(it=>{
+    const card=document.createElement("div");card.className="card";
+    const btn=document.createElement("button");btn.type="button";btn.className="pick";
+    const img=Object.assign(document.createElement("img"),{src:API+"items/"+encodeURIComponent(it.id)+".png",alt:"Planche : "+it.name,loading:"lazy"});
+    const nm=Object.assign(document.createElement("b"),{textContent:it.name});
+    const info=Object.assign(document.createElement("small"),{textContent:(it.template==="cheval"?"Cheval":it.template==="humain"?"Humain":it.template==="humainObjet"?"Humain avec objet":it.template)+" · "+(it.anim||"")+" · "+new Date(it.createdAt).toLocaleDateString("fr-FR")});
+    btn.append(img,nm,info);btn.onclick=()=>openItem(it.id);
+    const del=Object.assign(document.createElement("button"),{type:"button",className:"del",textContent:"Supprimer"});
+    del.onclick=()=>deleteItem(it.id,it.name);
+    card.append(btn,del);return card;}));
+}
+$("btnSave").onclick=saveItem;
+loadGallery();
 prepHorse();selectTemplate("cheval");
 </script>

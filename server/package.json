@@ -1,0 +1,13 @@
+{
+  "name": "trotteur-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Serveur de stockage de la galerie Trotteur (sans dépendance)",
+  "type": "module",
+  "main": "index.mjs",
+  "scripts": {
+    "start": "node index.mjs",
+    "test": "node --test"
+  },
+  "engines": { "node": ">=20" }
+}

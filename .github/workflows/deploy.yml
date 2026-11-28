@@ -1,0 +1,58 @@
+name: Déploiement VPS (Trotteur)
+
+# À chaque push sur main : les tests tournent, puis le site et l'API de la galerie sont copiés sur le VPS
+# (zedtk.com/sprite). Secrets à créer dans GitHub (Settings → Secrets and variables → Actions) :
+#   VPS_HOST     : adresse du VPS (179.237.81.198)
+#   VPS_SSH_KEY  : clé privée de déploiement (la même que Farmwest, si vous la réutilisez)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Tests du serveur de galerie
+        working-directory: server
+        run: npm test
+
+      - name: Assemblage de index.html
+        run: |
+          node tools/build-index.mjs
+          if ! git diff --exit-code index.html > /dev/null; then
+            echo "::error::index.html n'est pas à jour avec src/. Lance « node tools/build-index.mjs » en local et committe le résultat."
+            git diff --stat index.html
+            exit 1
+          fi
+
+      - name: Copie sur le VPS
+        env:
+          KEY: ${{ secrets.VPS_SSH_KEY }}
+          HOST: ${{ secrets.VPS_HOST }}
+        run: |
+          [ -n "$HOST" ] || { echo "::error::Secret VPS_HOST vide ou absent"; exit 1; }
+          [ -n "$KEY" ] || { echo "::error::Secret VPS_SSH_KEY vide ou absent"; exit 1; }
+          install -m 600 /dev/null ~/deploy_key && printf '%s\n' "$KEY" | tr -d '\r' > ~/deploy_key   # fin de ligne obligatoire, pas de \r
+          ssh-keygen -y -f ~/deploy_key > /dev/null || { echo "::error::VPS_SSH_KEY n'est pas une clé privée valide (copier tout le fichier, lignes BEGIN/END comprises)"; exit 1; }
+          mkdir -p ~/.ssh && ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          ssh -i ~/deploy_key -o BatchMode=yes deploy@"$HOST" true || { echo "::error::Connexion SSH refusée pour deploy@$HOST (clé publique sur le VPS ? port 22 ouvert ?)"; exit 1; }
+          rsync -az -e "ssh -i ~/deploy_key" index.html deploy@"$HOST":/var/www/zedtk/sprite/
+
+      - name: API de la galerie (Node + données)
+        env:
+          HOST: ${{ secrets.VPS_HOST }}
+        run: |
+          if ! ssh -i ~/deploy_key deploy@"$HOST" test -d /srv/sprite-server; then
+            echo "::warning::API pas encore installée sur le VPS (deploy/setup-server.sh) : seul le site est mis à jour, la galerie est indisponible."
+            exit 0
+          fi
+          rsync -az --delete --exclude test --exclude data --exclude node_modules -e "ssh -i ~/deploy_key" server/ deploy@"$HOST":/srv/sprite-server/
+          ssh -i ~/deploy_key deploy@"$HOST" "sudo /usr/bin/systemctl restart sprite && sleep 2 && systemctl is-active sprite"

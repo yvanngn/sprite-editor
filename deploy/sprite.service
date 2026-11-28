@@ -1,0 +1,21 @@
+[Unit]
+Description=Trotteur : API de la galerie (zedtk.com/sprite)
+After=network.target
+
+[Service]
+Type=simple
+User=deploy
+WorkingDirectory=/srv/sprite-server
+Environment=PORT=3100
+Environment=DATA_DIR=/srv/sprite-data
+# SPRITE_PASSWORD est lu dans ce fichier (créé par setup-server.sh, droits 600)
+EnvironmentFile=/etc/sprite.env
+ExecStart=/usr/bin/node /srv/sprite-server/index.mjs
+Restart=on-failure
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/srv/sprite-data
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

@@ -8,3 +8,23 @@ Outil dans le navigateur : on place un squelette sur un sprite, l'outil découpe
 - `presets/` : squelettes d'exemple (cheval de profil, humain, humain avec objet).
 
 Utilisé dans Farmwest pour le trot des chevaux de la diligence.
+
+## Galerie (sauvegarde sur le serveur)
+
+Une animation peut être enregistrée dans la galerie de la page : squelette, articulations, peinture, réglages, sprite et planche. Tout le monde peut voir la galerie ; enregistrer ou supprimer demande le mot de passe défini sur le serveur (`SPRITE_PASSWORD`). Cliquer sur une vignette recharge l'animation dans l'éditeur.
+
+- `server/` : API Node sans dépendance (`node:http`). Stockage dans `DATA_DIR` : un `<id>.meta.json` (résumé), un `<id>.json` (état complet) et un `<id>.png` (planche) par animation.
+- Tests : `cd server && npm test`.
+- Lancement local : `cd server && SPRITE_PASSWORD=monmotdepasse DATA_DIR=./data PORT=3100 node index.mjs`. Pour tester la page avec la galerie, servez `index.html` derrière un proxy qui envoie `/sprite/api/` vers ce port.
+
+## Développement
+
+`index.html` est généré : ne modifiez pas à la main. Éditez `src/trotteur.tpl.html` ou `src/core.js`, puis lancez `node tools/build-index.mjs` et committez `index.html`. La CI refuse un `index.html` qui ne correspond pas aux sources.
+
+Les squelettes d'exemple embarqués viennent de `src/assets/samples/*.png`. Les fichiers `presets/*.json` ne sont pas utilisés par le build : leurs pixels diffèrent légèrement de ces PNG.
+
+## Déploiement (zedtk.com/sprite)
+
+À chaque push sur `main`, `.github/workflows/deploy.yml` lance les tests, assemble `index.html`, le copie dans `/var/www/zedtk/sprite/` et met à jour l'API dans `/srv/sprite-server/` (redémarrage du service `sprite`). Secrets GitHub nécessaires : `VPS_HOST` et `VPS_SSH_KEY`.
+
+Installation unique sur le VPS : `sudo bash deploy/setup-server.sh` (crée le service, le dossier de données et le mot de passe), puis ajouter `deploy/nginx-sprite.conf` au bloc `zedtk.com` et recharger nginx.
