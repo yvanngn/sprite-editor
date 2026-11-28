@@ -56,3 +56,25 @@ jobs:
           fi
           rsync -az --delete --exclude test --exclude data --exclude node_modules -e "ssh -i ~/deploy_key" server/ deploy@"$HOST":/srv/sprite-server/
           ssh -i ~/deploy_key deploy@"$HOST" "sudo /usr/bin/systemctl restart sprite && sleep 2 && systemctl is-active sprite"
+
+  accueil:
+    # Page d'accueil zedtk.com (home/) : copie index.html et les vignettes dans /var/www/zedtk/accueil/
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Copie sur le VPS
+        env:
+          KEY: ${{ secrets.VPS_SSH_KEY }}
+          HOST: ${{ secrets.VPS_HOST }}
+        run: |
+          [ -n "$HOST" ] || { echo "::error::Secret VPS_HOST vide ou absent"; exit 1; }
+          [ -n "$KEY" ] || { echo "::error::Secret VPS_SSH_KEY vide ou absent"; exit 1; }
+          install -m 600 /dev/null ~/deploy_key && printf '%s\n' "$KEY" | tr -d '\r' > ~/deploy_key
+          ssh-keygen -y -f ~/deploy_key > /dev/null || { echo "::error::VPS_SSH_KEY n'est pas une clé privée valide"; exit 1; }
+          mkdir -p ~/.ssh && ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          ssh -i ~/deploy_key -o BatchMode=yes deploy@"$HOST" true || { echo "::error::Connexion SSH refusée pour deploy@$HOST"; exit 1; }
+          if ! ssh -i ~/deploy_key deploy@"$HOST" test -d /var/www/zedtk/accueil; then
+            echo "::error::Dossier /var/www/zedtk/accueil absent sur le VPS (voir le README)."; exit 1
+          fi
+          rsync -az -e "ssh -i ~/deploy_key" home/index.html deploy@"$HOST":/var/www/zedtk/accueil/index.html
+          rsync -az -e "ssh -i ~/deploy_key" home/accueil/ deploy@"$HOST":/var/www/zedtk/accueil/
