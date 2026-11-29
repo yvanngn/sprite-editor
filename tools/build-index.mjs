@@ -3,6 +3,7 @@
 //
 // - src/trotteur.tpl.html : gabarit (marqueurs __CORE__, __CHEVAL__, __HUMAIN__, __HUMAINOBJET__, __CAISSE__, __ROUE__)
 // - src/core.js           : moteur, inséré tel quel
+// - src/marche.js         : marche de profil à partir d'une image, et import des planches
 // - src/assets/           : images de la diligence (caisse.png, roue.png) et squelettes d'exemple (samples/*.png)
 
 import { readFileSync, writeFileSync } from "node:fs";
@@ -17,6 +18,8 @@ export function build() {
   let html = read("src/trotteur.tpl.html");
   const subs = {
     __CORE__: read("src/core.js"),
+    __MARCHE__: read("src/marche.js"),
+    __SAMPLEMARCHE__: dataUrl("src/assets/samples/marche.png"),
     __CHEVAL__: dataUrl("src/assets/samples/cheval.png"),
     __HUMAIN__: dataUrl("src/assets/samples/humain.png"),
     __HUMAINOBJET__: dataUrl("src/assets/samples/humainObjet.png"),

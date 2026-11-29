@@ -9,6 +9,16 @@ Outil dans le navigateur : on place un squelette sur un sprite, l'outil découpe
 
 Utilisé dans Farmwest pour le trot des chevaux de la diligence.
 
+## Marche d'un personnage à partir d'une seule image
+
+Squelette « Personnage · marche (1 image) », calé sur la marche de profil du héros de Farmwest (`src/marche.js`).
+
+1. « Charger mon sprite » : un sprite seul ou une planche entière (agrandie, fond uni ou transparent). La grille de pixels est retrouvée, le fond retiré, les personnages découpés.
+2. Toucher la première image de profil : tournée vers la gauche, **jambes écartées**, mains visibles.
+3. L'application place les six points (cou, hanche, épaule, mains, pieds) et produit le cycle (4 ou 8 images, plus une pose debout). Corriger au besoin en glissant les points ou en peignant les zones.
+
+La tête et le buste sont recopiés de l'image de départ ; les jambes sont décalées rangée par rangée et les mains déplacées d'un bloc.
+
 ## Galerie (sauvegarde sur le serveur)
 
 Une animation peut être enregistrée dans la galerie de la page : squelette, articulations, peinture, réglages, sprite et planche. Tout le monde peut voir la galerie ; enregistrer ou supprimer demande le mot de passe défini sur le serveur (`SPRITE_PASSWORD`). Cliquer sur une vignette recharge l'animation dans l'éditeur.
@@ -19,12 +29,12 @@ Une animation peut être enregistrée dans la galerie de la page : squelette, ar
 
 ## Développement
 
-`index.html` est généré : ne modifiez pas à la main. Éditez `src/trotteur.tpl.html` ou `src/core.js`, puis lancez `node tools/build-index.mjs` et committez `index.html`. La CI refuse un `index.html` qui ne correspond pas aux sources.
+`index.html` est généré : ne modifiez pas à la main. Éditez `src/trotteur.tpl.html`, `src/core.js` ou `src/marche.js`, puis lancez `node tools/build-index.mjs` et committez `index.html`. La CI refuse un `index.html` qui ne correspond pas aux sources.
 
 Les squelettes d'exemple embarqués viennent de `src/assets/samples/*.png`. Les fichiers `presets/*.json` ne sont pas utilisés par le build : leurs pixels diffèrent légèrement de ces PNG.
 
 ## Déploiement (zedtk.com/sprite)
 
-À chaque push sur `main`, `.github/workflows/deploy.yml` lance les tests, assemble `index.html`, le copie dans `/var/www/zedtk/sprite/` et met à jour l'API dans `/srv/sprite-server/` (redémarrage du service `sprite`). Secrets GitHub nécessaires : `VPS_HOST` et `VPS_SSH_KEY`.
+À chaque push sur `main`, `.github/workflows/deploy-sprite.yml` lance les tests, assemble `index.html`, le copie dans `/var/www/zedtk/sprite/` et met à jour l'API dans `/srv/sprite-server/` (redémarrage du service `sprite`). Secrets GitHub nécessaires : `VPS_HOST` et `VPS_SSH_KEY`.
 
 Installation unique sur le VPS : `sudo bash deploy/setup-server.sh` (crée le service, le dossier de données et le mot de passe), puis ajouter `deploy/nginx-sprite.conf` au bloc `zedtk.com` et recharger nginx.

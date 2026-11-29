@@ -131,6 +131,7 @@ const M = {
 function opaqueBox(W,H,d){let x0=W,y0=H,x1=0,y1=0;for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(d[(y*W+x)*4+3]>=20){x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x+1);y1=Math.max(y1,y+1);}return[x0,y0,x1,y1];}
 // Squelette du modèle recalé sur la silhouette de l'image
 function fitRig(tpl,W,H,d,exact){
+  if(tpl.fit)return tpl.fit(W,H,d);
   if(exact)return JSON.parse(JSON.stringify(tpl.joints));
   const [x0,y0,x1,y1]=opaqueBox(W,H,d),sx=(x1-x0)/tpl.size[0],sy=(y1-y0)/tpl.size[1],r={};
   for(const k in tpl.joints)r[k]=[Math.round(x0+tpl.joints[k][0]*sx),Math.round(y0+tpl.joints[k][1]*sy)];return r;}
@@ -188,5 +189,3 @@ function renderFrame(ctx,f,PAD){
   for(let Y=1;Y<OH-1;Y++)for(let X=1;X<OW-1;X++){const q=(Y*OW+X)*4;if(src[q+3])continue;
     const nb=[q-4,q+4,q-OW*4,q+OW*4].filter(n=>src[n+3]);if(nb.length>=3){const n=nb[0];o[q]=src[n];o[q+1]=src[n+1];o[q+2]=src[n+2];o[q+3]=src[n+3];}}
   return {data:o,w:OW,h:OH,world};}
-
-if(typeof module!=="undefined")module.exports={TEMPLATES,M,fitRig,computeSkin,dilate,frameAt,renderFrame};

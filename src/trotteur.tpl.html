@@ -45,6 +45,8 @@ textarea{width:100%;box-sizing:border-box;min-height:90px;font:12px ui-monospace
 .legend span{display:inline-flex;align-items:center;gap:4px;padding:2px 6px;border-radius:3px;border:1px solid var(--line);cursor:pointer}
 .legend span.sel{outline:2px solid var(--accent)}
 .legend i{width:10px;height:10px;border-radius:2px;display:inline-block}
+#pickList button{padding:4px;line-height:0}
+#pickList canvas{height:96px;width:auto}
 .road{background:linear-gradient(var(--sky) 0 82%,var(--ground) 82%);border-radius:4px;overflow:hidden;display:flex;justify-content:center}
 input[type=text],input[type=password]{font:inherit;font-size:.9rem;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:4px;padding:5px 8px;min-width:0}
 input[type=text]{flex:1 1 180px}input[type=password]{flex:0 1 160px}
@@ -61,7 +63,7 @@ input[type=text]{flex:1 1 180px}input[type=password]{flex:0 1 160px}
 <div class="wrap">
   <header>
     <h1>Sprite éditor</h1>
-    <p class="lead">Choisis un squelette, pose-le sur ton sprite, et l'application calcule l'animation toute seule. Tout se passe dans la page, sans IA.</p>
+    <p class="lead">Charge ton sprite (ou toute ta planche), choisis l'image de profil, et l'application calcule l'animation toute seule. Tout se passe dans la page, sans IA.</p>
   </header>
 
   <div class="cols">
@@ -72,6 +74,10 @@ input[type=text]{flex:1 1 180px}input[type=password]{flex:0 1 160px}
         <button id="btnSample">Reprendre l'exemple</button>
         <label class="file"><input type="file" id="file" accept="image/*">Charger mon sprite…</label>
         <label class="chk"><input type="checkbox" id="chkBg">Retirer la couleur du coin</label>
+      </div>
+      <div id="picker" hidden>
+        <p class="hint" id="pickMsg"></p>
+        <div class="seg" id="pickList"></div>
       </div>
       <div class="row">
         <button id="modeMove" class="on">Déplacer les articulations</button>
@@ -131,7 +137,8 @@ input[type=text]{flex:1 1 180px}input[type=password]{flex:0 1 160px}
 
 <script>
 __CORE__
-const SAMPLES={cheval:"__CHEVAL__",humain:"__HUMAIN__",humainObjet:"__HUMAINOBJET__"};
+__MARCHE__
+const SAMPLES={cheval:"__CHEVAL__",humain:"__HUMAIN__",humainObjet:"__HUMAINOBJET__",marche:"__SAMPLEMARCHE__"};
 const CAISSE="__CAISSE__",ROUE="__ROUE__";
 const PALETTE=["#e63946","#f4a3aa","#a05195","#d6a2cf","#3f88c5","#9cc9ef","#2a9d8f","#8fd9cf","#8a5a44","#d9822b","#e8c547","#c9b458","#6a994e","#bc4749"];
 const $=id=>document.getElementById(id);
@@ -143,6 +150,7 @@ const colorOf=k=>PALETTE[k%PALETTE.length];
 
 function toCanvas(src,cb){const im=new Image();im.onload=()=>{const c=document.createElement("canvas");c.width=im.width;c.height=im.height;c.getContext("2d").drawImage(im,0,0);cb(c);};im.src=src;}
 function loadSprite(src,sample){
+  if(sample||restoring)$("picker").hidden=true;
   toCanvas(src,c=>{const x=c.getContext("2d"),d=x.getImageData(0,0,c.width,c.height);
     if($("chkBg").checked&&!sample&&!restoring){const p=d.data,r=p[0],g=p[1],b=p[2];for(let i=0;i<p.length;i+=4)if(Math.abs(p[i]-r)+Math.abs(p[i+1]-g)+Math.abs(p[i+2]-b)<40)p[i+3]=0;x.putImageData(d,0,0);}
     W=c.width;H=c.height;data=d.data;srcCv=c;isSample=sample;
@@ -152,10 +160,11 @@ function loadSprite(src,sample){
     PAD=Math.max(6,Math.round(Math.max(W,H)*(T.pad||.2)));
     ES=Math.max(1,Math.min(12,Math.floor(560/Math.max(W,H*.8))));ed.width=W*ES;ed.height=H*ES;
     reskin();});}
-function reskin(){owner=computeSkin(T.bones,W,H,data,joints,paint);dil=dilate(T.bones,W,H,data,owner,2);drawEditor();rebuild();}
+const skinNow=()=>(T.skin||computeSkin)(T.bones,W,H,data,joints,paint);
+function reskin(){owner=skinNow();dil=T.render?null:dilate(T.bones,W,H,data,owner,2);drawEditor();rebuild();}
 
 // ---------- éditeur ----------
-function drawEditor(){if(!data)return;
+function drawEditor(){if(!data||T.bones.some(b=>!joints[b.a]||!joints[b.b]))return; // sprite du nouveau squelette pas encore chargé
   ectx.clearRect(0,0,ed.width,ed.height);ectx.imageSmoothingEnabled=false;ectx.drawImage(srcCv,0,0,W*ES,H*ES);
   if($("chkSkin").checked){ectx.globalAlpha=.45;
     for(let y=0;y<H;y++)for(let x=0;x<W;x++){const o=owner[y*W+x];if(o<0)continue;ectx.fillStyle=colorOf(o);ectx.fillRect(x*ES,y*ES,ES,ES);}
@@ -172,26 +181,27 @@ ed.addEventListener("pointerdown",e=>{if(!data)return;const [x,y]=evPos(e);ed.se
   if(mode==="move"){let best=null,bd=Math.max(2,16/ES);for(const k in joints){const d=Math.hypot(joints[k][0]-x,joints[k][1]-y);if(d<bd){bd=d;best=k;}}drag=best;}
   else{painting=true;paintAt(x,y);drawEditor();}});
 ed.addEventListener("pointermove",e=>{if(!drag&&!painting)return;const [x,y]=evPos(e);
-  if(drag){joints[drag]=[Math.round(Math.max(0,Math.min(W,x))),Math.round(Math.max(0,Math.min(H,y)))];owner=computeSkin(T.bones,W,H,data,joints,paint);drawEditor();}
+  if(drag){joints[drag]=[Math.round(Math.max(0,Math.min(W,x))),Math.round(Math.max(0,Math.min(H,y)))];owner=skinNow();drawEditor();}
   else{paintAt(x,y);drawEditor();}});
 const endEdit=()=>{if(drag||painting){drag=null;painting=false;reskin();}};
 ed.addEventListener("pointerup",endEdit);ed.addEventListener("pointercancel",endEdit);
 
 // ---------- animation ----------
 function rebuild(){if(!data)return;anim=T.anims[aid];const n=+params.frames;
-  const ctx={bones:T.bones,W,H,d:data,joints,owner,dil};
-  rendered=[];for(let i=0;i<n;i++){const f=frameAt(anim,i,n,params),r=renderFrame(ctx,f,PAD),c=document.createElement("canvas");
+  const ctx={bones:T.bones,W,H,d:data,joints,owner,dil},total=n+(params.debout?1:0); // la pose debout s'ajoute en dernière case
+  rendered=[];for(let i=0;i<total;i++){const r=T.render?T.render(ctx,i,n,params,PAD):renderFrame(ctx,frameAt(anim,i,n,params),PAD),c=document.createElement("canvas");
     c.width=r.w;c.height=r.h;c.getContext("2d").putImageData(new ImageData(r.data,r.w,r.h),0,0);rendered.push({cv:c,world:r.world});}
-  const OW=W+PAD*2,OH=H+PAD*2,mir=$("chkMirror").checked,sh=document.createElement("canvas");sh.width=OW*n;sh.height=OH;const sx=sh.getContext("2d");
+  const OW=W+PAD*2,OH=H+PAD*2,mir=$("chkMirror").checked,sh=document.createElement("canvas");sh.width=OW*total;sh.height=OH;const sx=sh.getContext("2d");
   rendered.forEach((r,i)=>{sx.save();if(mir){sx.translate(OW*(i+1),0);sx.scale(-1,1);sx.drawImage(r.cv,0,0);}else sx.drawImage(r.cv,OW*i,0);sx.restore();});
   $("sheetImg").src=sh.toDataURL("image/png");
   $("json").value=JSON.stringify({squelette:T.nom,animation:anim.nom,images:n,imagesParSeconde:+params.ips,reglages:params,
     tailleImage:[OW,OH],articulations:joints,os:T.bones.map(b=>({id:b.id,parent:b.p,de:b.a,vers:b.b}))},null,1);
   if(tid==="cheval")horseFrames=rendered.map(r=>r.cv),horsePad=PAD,horseIps=+params.ips;
   cur=cur%n;}
+
 function drawPreview(){if(!rendered.length)return;const z=+$("selZoom").value,c0=rendered[0].cv;
   if(pv.width!==c0.width*z||pv.height!==c0.height*z){pv.width=c0.width*z;pv.height=c0.height*z;}
-  const r=rendered[cur%rendered.length];pctx.clearRect(0,0,pv.width,pv.height);pctx.imageSmoothingEnabled=false;
+  const r=rendered[cur%+params.frames];pctx.clearRect(0,0,pv.width,pv.height);pctx.imageSmoothingEnabled=false;
   pctx.save();if($("chkMirror").checked){pctx.translate(pv.width,0);pctx.scale(-1,1);}
   pctx.drawImage(r.cv,0,0,pv.width,pv.height);
   if($("chkGhost").checked){pctx.lineWidth=2;pctx.globalAlpha=.85;
@@ -237,9 +247,9 @@ function buildTplButtons(){const box=$("tplBtns");box.innerHTML="";
 function buildAnimButtons(){const box=$("animBtns");box.innerHTML="";
   for(const k in T.anims){const b=document.createElement("button");b.textContent=T.anims[k].nom;b.classList.toggle("on",k===aid);b.onclick=()=>selectAnim(k);box.appendChild(b);}}
 function buildSliders(){const A=T.anims[aid],box=$("sliders");box.innerHTML="";
-  const defs=Object.assign({frames:[A.frames,4,16,"Images"],ips:[A.ips,3,20,"Vitesse"]},A.params);params={};
+  const [fmin,fmax,fstep]=A.framesRange||[4,16,2],defs=Object.assign({frames:[A.frames,fmin,fmax,"Images"],ips:[A.ips,3,20,"Vitesse"]},A.params);params={};
   for(const k in defs){const [v,mn,mx,lab]=defs[k];params[k]=v;
-    box.insertAdjacentHTML("beforeend",`<label for="s_${k}">${lab}</label><input type="range" id="s_${k}" min="${mn}" max="${mx}" step="${k==="frames"?2:1}" value="${v}"><output id="o_${k}">${v}</output>`);
+    box.insertAdjacentHTML("beforeend",`<label for="s_${k}">${lab}</label><input type="range" id="s_${k}" min="${mn}" max="${mx}" step="${k==="frames"?fstep:1}" value="${v}"><output id="o_${k}">${v}</output>`);
     $("s_"+k).addEventListener("input",e=>{params[k]=+e.target.value;$("o_"+k).textContent=e.target.value;if(k!=="ips")rebuild();else if(tid==="cheval")horseIps=params.ips;});}}
 function buildLegend(){const box=$("legend");box.innerHTML="";
   T.bones.forEach((b,k)=>{const s=document.createElement("span");s.innerHTML=`<i style="background:${colorOf(k)}"></i>${b.nom}`;s.dataset.id=b.id;
@@ -255,7 +265,19 @@ function selectTemplate(k){tid=k;T=TEMPLATES[k];aid=Object.keys(T.anims)[0];buil
 function selectAnim(k){aid=k;buildAnimButtons();buildSliders();rebuild();}
 $("modeMove").onclick=()=>setMode("move");$("modePaint").onclick=()=>setMode("paint");$("chkSkin").onchange=drawEditor;
 $("btnSample").onclick=()=>loadSprite(SAMPLES[T.sample],true);
-$("file").onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>loadSprite(r.result,false);r.readAsDataURL(f);e.target.value="";};
+// Marche : l'image peut être une planche entière (Gemini agrandie, fond uni) : on retrouve la grille et on découpe les personnages.
+function cellCanvas(s){const c=document.createElement("canvas");c.width=s.w;c.height=s.h;c.getContext("2d").putImageData(new ImageData(s.d,s.w,s.h),0,0);return c;}
+function importFile(url){
+  if(tid!=="marche"){$("picker").hidden=true;return loadSprite(url,false);}
+  toCanvas(url,c=>{const d=c.getContext("2d").getImageData(0,0,c.width,c.height).data,res=importSheet(c.width,c.height,d),all=res.rows.flat();
+    if(!all.length){$("picker").hidden=false;$("pickList").replaceChildren();$("pickMsg").textContent="Aucun personnage trouvé : il faut un fond uni ou transparent.";return;}
+    const first=res.rows[res.rows.length-1][0];
+    const btns=all.map(s=>{const b=document.createElement("button"),cv=cellCanvas(s);b.type="button";b.appendChild(cv);
+      b.onclick=()=>{btns.forEach(x=>x.classList.toggle("on",x===b));loadSprite(cv.toDataURL("image/png"),false);};return b;});
+    $("pickList").replaceChildren(...btns);$("picker").hidden=all.length<2;
+    $("pickMsg").textContent=all.length+" personnages trouvés. Touche la première image de profil (tournée vers la gauche, jambes écartées).";
+    btns[all.indexOf(first)].click();});}
+$("file").onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>importFile(r.result);r.readAsDataURL(f);e.target.value="";};
 $("btnResetPaint").onclick=()=>{paint.fill(-1);reskin();};
 $("btnResetRig").onclick=()=>{joints=fitRig(T,W,H,data,isSample);reskin();};
 $("btnPlay").onclick=()=>{playing=!playing;$("btnPlay").textContent=playing?"Pause":"Lecture";$("btnPlay").classList.toggle("on",playing);};
@@ -326,7 +348,7 @@ async function loadGallery(){
     const btn=document.createElement("button");btn.type="button";btn.className="pick";
     const img=Object.assign(document.createElement("img"),{src:API+"items/"+encodeURIComponent(it.id)+".png",alt:"Planche : "+it.name,loading:"lazy"});
     const nm=Object.assign(document.createElement("b"),{textContent:it.name});
-    const info=Object.assign(document.createElement("small"),{textContent:(it.template==="cheval"?"Cheval":it.template==="humain"?"Humain":it.template==="humainObjet"?"Humain avec objet":it.template)+" · "+(it.anim||"")+" · "+new Date(it.createdAt).toLocaleDateString("fr-FR")});
+    const info=Object.assign(document.createElement("small"),{textContent:(TEMPLATES[it.template]?TEMPLATES[it.template].nom:it.template)+" · "+(it.anim||"")+" · "+new Date(it.createdAt).toLocaleDateString("fr-FR")});
     btn.append(img,nm,info);btn.onclick=()=>openItem(it.id);
     const del=Object.assign(document.createElement("button"),{type:"button",className:"del",textContent:"Supprimer"});
     del.onclick=()=>deleteItem(it.id,it.name);
@@ -334,5 +356,5 @@ async function loadGallery(){
 }
 $("btnSave").onclick=saveItem;
 loadGallery();
-prepHorse();selectTemplate("cheval");
+prepHorse();selectTemplate("marche");
 </script>
