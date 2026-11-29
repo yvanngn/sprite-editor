@@ -15,9 +15,9 @@ Squelette « Personnage · marche (1 image) », calé sur la marche de profil du
 
 1. « Charger mon sprite » : un sprite seul ou une planche entière (agrandie, fond uni ou transparent). La grille de pixels est retrouvée, le fond retiré, les personnages découpés.
 2. Toucher la première image de profil : tournée vers la gauche, **jambes écartées**, mains visibles.
-3. L'application place les six points (cou, hanche, épaule, mains, pieds) et produit le cycle (4 ou 8 images, plus une pose debout). Corriger au besoin en glissant les points ou en peignant les zones.
+3. L'application place les points (cou, hanche, coude, mains, pieds) et produit le cycle (4 ou 8 images, plus une pose debout). Corriger au besoin en glissant les points ou en peignant les zones.
 
-La tête et le buste sont recopiés de l'image de départ ; les jambes sont décalées rangée par rangée et les mains déplacées d'un bloc.
+La tête et le buste sont recopiés de l'image de départ ; les jambes sont décalées rangée par rangée et l'avant-bras pivote autour du coude.
 
 ## Galerie (sauvegarde sur le serveur)
 

@@ -12,7 +12,7 @@ function blobs(W,H,test){const seen=new Uint8Array(W*H),out=[];
   return out;}
 const centre=(W,c)=>[c.reduce((s,p)=>s+p%W,0)/c.length+.5,c.reduce((s,p)=>s+((p/W)|0),0)/c.length+.5];
 
-// Placement automatique des 6 points d'après la silhouette (personnage tourné vers la gauche)
+// Placement automatique des points d'après la silhouette (personnage tourné vers la gauche)
 function fitMarche(W,H,d){
   const [x0,y0,x1,y1]=opaqueBox(W,H,d),h=y1-y0,on=i=>d[i*4+3]>=20,R=v=>Math.round(v);
   const hipY=R(y1-h*.23),footH=Math.max(2,R(h*.085));
@@ -22,10 +22,10 @@ function fitMarche(W,H,d){
   const fa=feet.length===2?feet[0][0]:x0+w*.25,fb=feet.length===2?feet[1][0]:x0+w*.75;
   // mains : taches couleur peau à hauteur des hanches
   const hands=blobs(W,H,i=>{const y=(i/W)|0;return on(i)&&y>=y0+h*.6&&y<y0+h*.85&&isSkin(d[i*4],d[i*4+1],d[i*4+2]);}).filter(c=>c.length>=3).map(c=>centre(W,c)).sort((a,b)=>a[0]-b[0]);
-  const mid=(fa+fb)/2,sh=[R(mid+1),R(y0+h*.65)];
+  const mid=(fa+fb)/2;
   const near=hands.length?hands[hands.length-1]:[mid+w*.22,y0+h*.76];
   const far=hands.length>1?hands[0]:[x0+1.5,near[1]-1];
-  return {cou:[R(mid),R(y0+h*.57)],hanche:[R(mid),hipY],epaule:sh,main:[R(near[0]),R(near[1])+1],mainLoin:[R(far[0]),R(far[1])],
+  return {cou:[R(mid),R(y0+h*.57)],hanche:[R(mid),hipY],coude:[R(near[0])-1,R(near[1])+1-Math.max(4,R(h*.12))],main:[R(near[0]),R(near[1])+1],mainLoin:[R(far[0]),R(far[1])],
     piedAv:[R(fa),y1-1],piedAr:[R(fb),y1-1]};}
 
 // Attribution des pixels aux 5 morceaux
@@ -42,15 +42,20 @@ function skinMarche(bones,W,H,d,J,paint){
     for(const i of core){const x=i%W,y=(i/W)|0;for(let b=-1;b<=1;b++)for(let a=-1;a<=1;a++){const X=x+a,Y=y+b,n=Y*W+X;
       if(X<0||Y<0||X>=W||Y>=H||d[n*4+3]<20||lum(d[n*4],d[n*4+1],d[n*4+2])>=62)continue;owner[n]=k;}}};
   hand(J.mainLoin,2);hand(J.main,1);
+  // avant-bras : bande entre le coude et la main, pour que le bras reste entier quand il pivote
+  const rArm=Math.max(1.6,h*.045),vx=J.main[0]-J.coude[0],vy=J.main[1]-J.coude[1],L2=vx*vx+vy*vy||1;
+  for(let i=0;i<W*H;i++){if(owner[i]<0||owner[i]===2)continue;const x=(i%W)+.5,y=((i/W)|0)+.5,t=((x-J.coude[0])*vx+(y-J.coude[1])*vy)/L2;
+    if(t>=0&&t<=1&&segDist(x,y,J.coude,J.main)<=rArm)owner[i]=1;}
   if(paint)for(let i=0;i<W*H;i++)if(owner[i]>=0&&paint[i]>=0)owner[i]=paint[i];
   return owner;}
 
-// Cycle : position de la jambe proche (-1 devant, +1 derrière) ; la jambe éloignée est à l'opposé
-const CYCLE_U=[-1,-.5,0,.5,1,.5,0,-.5];
+// Cycle calé sur le héros : aux images de passage les jambes restent écartées, la jambe qui revient est levée.
+// Position de la jambe proche (-1 devant, +1 derrière) ; la jambe éloignée est à l'opposé.
+const CYCLE_U=[-1,-.45,.65,.85,1,.45,-.65,-.85],CYCLE_BRAS=[0,.25,.5,.75,1,.75,.5,.25];
 function poseMarche(i,n){
-  if(i>=n)return {debout:true,un:0,uf:0,ln:0,lf:0,bob:0};
+  if(i>=n)return {debout:true,un:-.2,uf:.2,ln:0,lf:0,bob:0,bras:.35};
   const k=Math.round(i*8/n)%8,u=CYCLE_U[k],lift=[0,.5,1,.5];
-  return {un:u,uf:-u,ln:k>4?lift[k-4]:0,lf:k>0&&k<4?lift[k]:0,bob:[0,.5,1,.5][k%4]};}
+  return {un:u,uf:-u,ln:k>4?lift[k-4]:0,lf:k>0&&k<4?lift[k]:0,bob:[0,.5,1,.5][k%4],bras:CYCLE_BRAS[k]};}
 
 function renderMarche(ctx,i,n,P,PAD){
   const {W,H,d,joints:J,owner}=ctx,OW=W+PAD*2,OH=H+PAD*2,out=new Uint8ClampedArray(OW*OH*4),p=poseMarche(i,n);
@@ -68,7 +73,7 @@ function renderMarche(ctx,i,n,P,PAD){
 
   const leg=(u,lift,near)=>{
     // forme prise sur la jambe avant ou arrière de l'image selon la position voulue
-    const front=u<0||(u===0&&lift>0),part=front?3:4,foot=front?J.piedAv:J.piedAr;
+    const front=u<0,part=front?3:4,foot=front?J.piedAv:J.piedAr;
     const tx=u<0?cx+(J.piedAv[0]-cx)*-u:cx+(J.piedAr[0]-cx)*u;
     const dxFoot=tx+(lift?lift*P.levee*.8:0)-foot[0],dyFoot=-Math.round(lift*P.levee);
     const k=(near?LN:LF)/(front?LA:LB);
@@ -77,49 +82,52 @@ function renderMarche(ctx,i,n,P,PAD){
     for(let Y=top;Y<=bottom;Y++){
       let sy,dx;
       if(Y>bottom-nf){sy=srcBottom-(bottom-Y);dx=Math.round(dxFoot);}
-      else{const t=(Y-top+.5)/thighOut;sy=hipY+Math.min(thighSrc-1,Math.floor(t*thighSrc));dx=Math.round(dxFoot*t);}
+      else{const t=(Y-top+.5)/thighOut;sy=hipY+Math.min(thighSrc-1,Math.floor(t*thighSrc));dx=Math.round(dxFoot*t-lift*P.genou*Math.sin(Math.PI*t*.85));} // genou plié vers l'avant
       for(let x=0;x<W;x++){const s=sy*W+x;if(sy<0||sy>=H||owner[s]!==part)continue;put(x+dx+PAD,Y+PAD,tone(rgb(s),k));}}
   };
   // 1) jambe éloignée, puis jambe proche
-  const stride=!p.debout&&Math.abs(p.un)===1&&bob===0;
+  const stride=!p.debout&&Math.abs(p.un)===1&&bob===0,start=stride&&p.un<0;
   if(stride&&p.un<0){ // image de départ : jambes d'origine
     for(const part of [4,3])for(let s=0;s<W*H;s++)if(owner[s]===part)put(s%W+PAD,((s/W)|0)+PAD,rgb(s));
   }else if(stride){ // foulée opposée : même silhouette, ombres échangées
     for(const [part,k] of [[3,LF/LA],[4,LN/LB]])for(let s=0;s<W*H;s++)if(owner[s]===part)put(s%W+PAD,((s/W)|0)+PAD,tone(rgb(s),k));
   }else{leg(p.uf,p.lf,false);leg(p.un,p.ln,true);}
 
-  // 2) main éloignée : devant quand le bras proche est derrière, et inversement
-  const swing=p.debout?0:p.un; // -1 : image de départ (bras proche derrière) ; +1 : bras proche devant
-  const farK=swing<0?-swing:0,backK=swing>0?swing:0;
+  // 2) main éloignée : cachée au passage, elle reparaît derrière quand le bras proche passe devant
+  const swing=p.bras; // 0 : image de départ (bras proche derrière) ; 1 : bras proche devant
   const farHand=(dx,k)=>{for(let s=0;s<W*H;s++)if(owner[s]===2)put(s%W+dx+PAD,((s/W)|0)-bob+PAD,tone(rgb(s),k));};
-  if(farK>.4)farHand(Math.round((1-farK)*(J.epaule[0]-J.mainLoin[0])*.5),1);
-  if(backK>.4&&P.bras>0)farHand(Math.round(J.main[0]-J.mainLoin[0]-(1-backK)*(J.main[0]-J.epaule[0])),.82);
+  if(!p.debout&&swing<.3)farHand(Math.round(swing*(J.coude[0]-J.mainLoin[0])),1);
+  if(!p.debout&&swing>.7&&P.bras>0)farHand(Math.round(J.main[0]-J.mainLoin[0]+1-(1-swing)*(J.main[0]-J.coude[0])),.82);
 
   // 3) buste et tête : recopiés ; le trou laissé par le bras est rebouché avec le vêtement voisin
   const body=new Int32Array(W*H).fill(-1);
   for(let s=0;s<W*H;s++)if(owner[s]===0)body[s]=s;
   const span=y=>{let a=W,b=-1;for(let x=0;x<W;x++)if(owner[y*W+x]===0){a=Math.min(a,x);b=Math.max(b,x);}return[a,b];};
   const waist=span(Math.max(0,hipY-1));
-  if(!(stride&&p.un<0))for(let y=hipY;y<hipY+2&&y<H;y++)for(let x=waist[0];x<=waist[1];x++){const s=y*W+x;if(owner[s]===3||owner[s]===4)body[s]=s;}
+  if(!start)for(let y=hipY;y<hipY+2&&y<H;y++)for(let x=waist[0];x<=waist[1];x++){const s=y*W+x;if(owner[s]===3||owner[s]===4)body[s]=s;}
   for(let y=0;y<H;y++){const [a,b]=y<hipY?span(y):waist;
     for(let x=0;x<W;x++){const s=y*W+x;if(owner[s]!==1||y>=hipY+2||x<a||x>b)continue; // trou de la main : seulement à l'intérieur du buste
       let best=-1;for(let r=1;r<W&&best<0;r++)for(const X of [x-r,x+r]){const q=y*W+X;if(X>=0&&X<W&&owner[q]===0&&lum(...rgb(q))>35){best=q;break;}}
       if(best>=0)body[s]=best;}}
   for(let s=0;s<W*H;s++)if(body[s]>=0)put(s%W+PAD,((s/W)|0)-bob+PAD,rgb(body[s]));
 
-  // 4) main proche : déplacée d'un bloc (pixels intacts), de derrière à devant
-  const rest=J.main[0]-J.epaule[0],amp=P.bras/100;
-  const target=p.debout?rest*.2:swing<0?rest*-swing:rest*-swing*.8;
-  const handDx=Math.round((target-rest)*(p.debout?1:amp));
-  for(let s=0;s<W*H;s++)if(owner[s]===1)put(s%W+handDx+PAD,((s/W)|0)-bob+PAD,rgb(s));
+  // 4) bras proche : l'avant-bras pivote autour du coude (échantillonnage inverse, aucun trou)
+  const [ex,ey]=J.coude,vx=J.main[0]-ex,vy=J.main[1]-ey,L=Math.hypot(vx,vy)||1;
+  const rest=Math.atan2(vx,vy),fwd=-Math.max(Math.abs(rest),.85); // angle depuis la verticale : + vers l'arrière
+  const ang=rest+(fwd-rest)*swing*(P.bras/100),turn=rest-ang; // turn > 0 : la main avance
+  if(Math.abs(turn)<.02){for(let s=0;s<W*H;s++)if(owner[s]===1)put(s%W+PAD,((s/W)|0)-bob+PAD,rgb(s));}
+  else{const c=Math.cos(turn),sn=Math.sin(turn),R=Math.ceil(L*1.8);
+    for(let Y=Math.floor(ey-R);Y<=ey+R;Y++)for(let X=Math.floor(ex-R);X<=ex+R;X++){const dx=X+.5-ex,dy=Y+.5-ey;
+      const sx=Math.floor(ex+dx*c+dy*sn),sy=Math.floor(ey-dx*sn+dy*c);
+      if(sx<0||sy<0||sx>=W||sy>=H||owner[sy*W+sx]!==1)continue;put(X+PAD,Y-bob+PAD,rgb(sy*W+sx));}}
 
   // 5) contour : les bords clairs mis à nu sont refermés, les pixels isolés retirés
   const src=out.slice(),A=(X,Y)=>X>=0&&Y>=0&&X<OW&&Y<OH&&src[(Y*OW+X)*4+3]>0;
-  const moved=!(stride&&p.un<0);
+  const moved=!start;
   if(moved)for(let Y=0;Y<OH;Y++)for(let X=0;X<OW;X++){const q=(Y*OW+X)*4;
     if(!src[q+3]){const nb=[[1,0],[-1,0],[0,1],[0,-1]].filter(([i,j])=>A(X+i,Y+j));
       if(nb.length>=3){const [i,j]=nb[0];const n=((Y+j)*OW+X+i)*4;put(X,Y,[src[n],src[n+1],src[n+2]]);}continue;}
-    if(Y<=J.epaule[1]+PAD-bob)continue; // la tête et le col restent tels quels
+    if(Y<=J.coude[1]+PAD-bob)continue; // la tête et le col restent tels quels
     const edge=!A(X+1,Y)||!A(X-1,Y)||!A(X,Y+1)||!A(X,Y-1);
     if(edge&&lum(src[q],src[q+1],src[q+2])>62)put(X,Y,outline);}
   if(moved)for(const c of blobs(OW,OH,i=>out[i*4+3]>0))if(c.length<4)for(const i of c)out[i*4+3]=0;
@@ -130,16 +138,16 @@ TEMPLATES.marche={
   nom:"Personnage · marche (1 image)",sample:"marche",pad:.1,size:[22,48],
   bones:[
     {id:"corps",p:null,a:"hanche",b:"cou",nom:"Buste et tête"},
-    {id:"bras",p:"corps",a:"epaule",b:"main",nom:"Bras proche"},
+    {id:"bras",p:"corps",a:"coude",b:"main",nom:"Bras proche"},
     {id:"mainLoin",p:"corps",a:"mainLoin",b:"mainLoin",nom:"Main éloignée"},
     {id:"jambeAv",p:"corps",a:"hanche",b:"piedAv",nom:"Jambe devant"},
     {id:"jambeAr",p:"corps",a:"hanche",b:"piedAr",nom:"Jambe derrière"},
   ],
-  joints:{cou:[11,27],hanche:[11,37],epaule:[12,31],main:[18,37],mainLoin:[2,35],piedAv:[5,47],piedAr:[16,47]},
+  joints:{cou:[11,27],hanche:[11,37],coude:[17,32],main:[18,37],mainLoin:[2,35],piedAv:[5,47],piedAr:[16,47]},
   fit:fitMarche,skin:skinMarche,render:renderMarche,
   anims:{
     marche:{nom:"Marche (comme le héros)",ips:7,frames:4,framesRange:[4,8,4],
-      params:{levee:[2,0,5,"Pied levé"],rebond:[1,0,2,"Rebond"],bras:[100,0,150,"Bras %"],ombre:[18,0,40,"Ombre jambe loin"],debout:[1,0,1,"Pose debout"]}},
+      params:{levee:[2,0,5,"Pied levé"],genou:[1,0,3,"Genou plié"],rebond:[1,0,2,"Rebond"],bras:[100,0,150,"Bras %"],ombre:[18,0,40,"Ombre jambe loin"],debout:[1,0,1,"Pose debout"]}},
   },
 };
 
