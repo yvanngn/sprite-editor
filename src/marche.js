@@ -98,13 +98,26 @@ function renderMarche(ctx,i,n,P,PAD){
   // 3) buste et tête : recopiés ; le trou laissé par le bras est rebouché avec le vêtement voisin
   const body=new Int32Array(W*H).fill(-1);
   for(let s=0;s<W*H;s++)if(owner[s]===0)body[s]=s;
-  const span=y=>{let a=W,b=-1;for(let x=0;x<W;x++)if(owner[y*W+x]===0){a=Math.min(a,x);b=Math.max(b,x);}return[a,b];};
-  const waist=span(Math.max(0,hipY-1));
-  if(!(stride&&p.un<0))for(let y=hipY;y<hipY+2&&y<H;y++)for(let x=waist[0];x<=waist[1];x++){const s=y*W+x;if(owner[s]===3||owner[s]===4)body[s]=s;}
-  for(let y=0;y<H;y++){const [a,b]=y<hipY?span(y):waist;
-    for(let x=0;x<W;x++){const s=y*W+x;if(owner[s]!==1||y>=hipY+2||x<a||x>b)continue; // trou de la main : seulement à l'intérieur du buste
-      let best=-1;for(let r=1;r<W&&best<0;r++)for(const X of [x-r,x+r]){const q=y*W+X;if(X>=0&&X<W&&owner[q]===0&&lum(...rgb(q))>35){best=q;break;}}
-      if(best>=0)body[s]=best;}}
+  // entrejambe : première rangée, en partant du bas, où les deux jambes se rejoignent
+  const cxi=Math.floor((J.piedAv[0]+J.piedAr[0])/2);let crotch=y1-1;while(crotch>hipY&&d[(crotch*W+cxi)*4+3]<20)crotch--;
+  // tout ce qui est au-dessus (gilet, manteau, sac) reste en place et passe devant le haut des jambes
+  if(!(stride&&p.un<0))for(let s=0;s<Math.min(H,crotch)*W;s++)if(owner[s]===3||owner[s]===4)body[s]=s;
+  // derrière les mains qui dépassaient, le dos et le devant sont refermés en ligne droite
+  const solid=(x,y)=>{const o=owner[y*W+x];return o===0||o===3||o===4;};
+  const edgeAt=(y,dir)=>{if(y<0||y>=H)return null;for(let k=0;k<W;k++){const x=dir>0?W-1-k:k;if(d[(y*W+x)*4+3]>=20&&solid(x,y))return x;}return null;};
+  for(const [part,dir] of [[1,1],[2,-1]]){let a=H,b=-1;for(let s=0;s<W*H;s++)if(owner[s]===part){const y=(s/W)|0;a=Math.min(a,y);b=Math.max(b,y);}
+    if(b<0)continue;a=Math.max(0,a-1);b=Math.min(H-1,b+1);
+    const ea=edgeAt(a,dir),eb=edgeAt(b,dir);if(ea===null||eb===null)continue;
+    for(let y=a;y<=b&&y<crotch;y++){const e=Math.round(ea+(eb-ea)*(y-a)/Math.max(1,b-a));
+      // la main éloignée entraîne avec elle le bout de manche qui dépasse devant
+      if(part===2&&!(stride&&p.un<0))for(let x=0;x<e;x++)body[y*W+x]=-1;
+      // on remplit tout l'espace entre le bord reconstitué et l'endroit le plus éloigné qu'occupait la main
+      let far=null;for(let x=0;x<W;x++)if(owner[y*W+x]===part&&(far===null||(e-x)*dir>(e-far)*dir))far=x;
+      if(far===null||(e-far)*dir<0)continue;
+      for(let k=0;k<=(e-far)*dir;k++){const x=e-dir*k;if(x<0||x>=W)break;const s=y*W+x;if(body[s]>=0)continue;
+        let src=-1;for(let r=1;r<W&&src<0;r++)for(const X of [x-dir*r,x+dir*r]){if(X<0||X>=W)continue;const q=y*W+X;if(solid(X,y)&&d[q*4+3]>=20&&lum(...rgb(q))>35){src=q;break;}}
+        if(src>=0)body[s]=k?src:-2;}}}
+  for(let s=0;s<W*H;s++)if(body[s]===-2&&!(stride&&p.un<0))put(s%W+PAD,((s/W)|0)-bob+PAD,outline);
   for(let s=0;s<W*H;s++)if(body[s]>=0)put(s%W+PAD,((s/W)|0)-bob+PAD,rgb(body[s]));
 
   // 4) main proche : déplacée d'un bloc (pixels intacts), de derrière à devant
