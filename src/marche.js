@@ -117,6 +117,9 @@ function renderMarche(ctx,i,n,P,PAD){
       for(let k=0;k<=(e-far)*dir;k++){const x=e-dir*k;if(x<0||x>=W)break;const s=y*W+x;if(body[s]>=0)continue;
         let src=-1;for(let r=1;r<W&&src<0;r++)for(const X of [x-dir*r,x+dir*r]){if(X<0||X>=W)continue;const q=y*W+X;if(solid(X,y)&&d[q*4+3]>=20&&lum(...rgb(q))>35){src=q;break;}}
         if(src>=0)body[s]=k?src:-2;}}}
+  // sous la taille, rien ne dépasse de la largeur du buste (sinon l'évasement de la foulée fait des pointes)
+  const waistL=edgeAt(hipY-1,-1),waistR=edgeAt(hipY-1,1);
+  if(!(stride&&p.un<0)&&waistL!==null&&waistR!==null)for(let y=hipY;y<crotch;y++)for(let x=0;x<W;x++)if(x<waistL||x>waistR)body[y*W+x]=-1;
   for(let s=0;s<W*H;s++)if(body[s]===-2&&!(stride&&p.un<0))put(s%W+PAD,((s/W)|0)-bob+PAD,outline);
   for(let s=0;s<W*H;s++)if(body[s]>=0)put(s%W+PAD,((s/W)|0)-bob+PAD,rgb(body[s]));
 
@@ -146,6 +149,11 @@ function renderMarche(ctx,i,n,P,PAD){
     if(Y<=J.epaule[1]+PAD-bob)continue; // la tête et le col restent tels quels
     const edge=!A(X+1,Y)||!A(X-1,Y)||!A(X,Y+1)||!A(X,Y-1);
     if(edge&&lum(src[q],src[q+1],src[q+2])>62)put(X,Y,outline);}
+  // les petites pointes sombres qui dépassent (au-dessus des pieds) sont rabotées
+  if(moved)for(let pass=0;pass<2;pass++){const cut=[],op=(X,Y)=>X>=0&&Y>=0&&X<OW&&Y<OH&&out[(Y*OW+X)*4+3]>0;
+    for(let Y=J.epaule[1]+PAD;Y<footTop+PAD-bob;Y++)for(let X=0;X<OW;X++){const q=(Y*OW+X)*4;
+      if(out[q+3]&&lum(out[q],out[q+1],out[q+2])<=62&&[[1,0],[-1,0],[0,1],[0,-1]].filter(([i,j])=>op(X+i,Y+j)).length<=1)cut.push(q);}
+    for(const q of cut)out[q+3]=0;}
   if(moved)for(const c of blobs(OW,OH,i=>out[i*4+3]>0))if(c.length<4)for(const i of c)out[i*4+3]=0;
   const world={};ctx.bones.forEach(b=>world[b.id]=[1,0,0,1,PAD,PAD-(b.id.startsWith("jambe")?0:bob)]);
   return {data:out,w:OW,h:OH,world};}
