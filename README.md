@@ -17,7 +17,7 @@ Squelette « Personnage · marche (1 image) », calé sur la marche de profil du
 2. Toucher la première image de profil : tournée vers la gauche, **jambes écartées**, mains visibles.
 3. L'application place les six points (cou, hanche, épaule, mains, pieds) et produit le cycle (4 ou 8 images, plus une pose debout). Corriger au besoin en glissant les points ou en peignant les zones.
 
-La tête et le buste sont recopiés de l'image de départ ; les jambes sont décalées rangée par rangée et les mains déplacées d'un bloc.
+La tête et le buste sont recopiés de l'image de départ ; les jambes sont décalées rangée par rangée les mains déplacées d'un bloc et le bras redessiné de l'épaule à la main.
 
 ## Galerie (sauvegarde sur le serveur)
 

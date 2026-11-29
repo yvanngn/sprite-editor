@@ -352,7 +352,7 @@ function fitMarche(W,H,d){
   const fa=feet.length===2?feet[0][0]:x0+w*.25,fb=feet.length===2?feet[1][0]:x0+w*.75;
   // mains : taches couleur peau à hauteur des hanches
   const hands=blobs(W,H,i=>{const y=(i/W)|0;return on(i)&&y>=y0+h*.6&&y<y0+h*.85&&isSkin(d[i*4],d[i*4+1],d[i*4+2]);}).filter(c=>c.length>=3).map(c=>centre(W,c)).sort((a,b)=>a[0]-b[0]);
-  const mid=(fa+fb)/2,sh=[R(mid+1),R(y0+h*.65)];
+  const mid=(fa+fb)/2,sh=[R(mid+1),R(y0+h*.6)];
   const near=hands.length?hands[hands.length-1]:[mid+w*.22,y0+h*.76];
   const far=hands.length>1?hands[0]:[x0+1.5,near[1]-1];
   return {cou:[R(mid),R(y0+h*.57)],hanche:[R(mid),hipY],epaule:sh,main:[R(near[0]),R(near[1])+1],mainLoin:[R(far[0]),R(far[1])],
@@ -384,7 +384,7 @@ function poseMarche(i,n){
 
 function renderMarche(ctx,i,n,P,PAD){
   const {W,H,d,joints:J,owner}=ctx,OW=W+PAD*2,OH=H+PAD*2,out=new Uint8ClampedArray(OW*OH*4),p=poseMarche(i,n);
-  const bob=Math.round(p.bob*P.rebond),hipY=J.hanche[1],[,y0,,y1]=opaqueBox(W,H,d),footH=Math.max(2,Math.round((y1-y0)*.085)),footTop=y1-footH;
+  const bob=Math.round(p.bob*P.rebond),hipY=J.hanche[1],[x0,y0,x1,y1]=opaqueBox(W,H,d),footH=Math.max(2,Math.round((y1-y0)*.085)),footTop=y1-footH;
   const rgb=k=>[d[k*4],d[k*4+1],d[k*4+2]];
   const pal=[],seenC=new Set();let outline=null;
   for(let k=0;k<W*H;k++){if(d[k*4+3]<20)continue;const c=rgb(k),key=c.join();if(!seenC.has(key)){seenC.add(key);pal.push(c);if(!outline||lum(...c)<lum(...outline))outline=c;}}
@@ -441,6 +441,17 @@ function renderMarche(ctx,i,n,P,PAD){
   const rest=J.main[0]-J.epaule[0],amp=P.bras/100;
   const target=p.debout?rest*.2:swing<0?rest*-swing:rest*-swing*.8;
   const handDx=Math.round((target-rest)*(p.debout?1:amp));
+  // le bras est redessiné de l'épaule à la main, aux couleurs de la manche, avec son contour
+  if(!(stride&&p.un<0)&&P.bras>0){
+    const A=[J.epaule[0]+Math.max(1,Math.round((x1-x0)*.08)),J.epaule[1]],B=[J.main[0]+handDx,J.main[1]-1.5],count=new Map();
+    for(let q=0;q<W*H;q++){if(d[q*4+3]<20)continue;const x=(q%W)+.5,y=((q/W)|0)+.5,c=rgb(q),vx=J.main[0]-A[0],vy=J.main[1]-A[1],t=((x-A[0])*vx+(y-A[1])*vy)/(vx*vx+vy*vy||1);
+      if(t<.1||t>.75||segDist(x,y,A,J.main)>2.2||lum(...c)<=45||isSkin(...c))continue;const k=c.join();count.set(k,(count.get(k)||0)+1);}
+    const main=count.size?[...count].sort((a,b)=>b[1]-a[1])[0][0].split(",").map(Number):rgb(Math.floor(J.main[1]-3)*W+Math.floor(J.main[0]));
+    const shade=nearest(main[0]*.78,main[1]*.78,main[2]*.78),edge=nearest(main[0]*.4,main[1]*.4,main[2]*.4),r=Math.max(1.1,(y1-y0)*.028),side=B[1]>A[1]?B[1]-A[1]:1;
+    for(let Y=Math.floor(A[1]-1);Y<=B[1]+2;Y++)for(let X=Math.floor(Math.min(A[0],B[0])-r-2);X<=Math.max(A[0],B[0])+r+2;X++){
+      const px=X+.5,py=Y+.5,dist=segDist(px,py,A,B);if(py<A[1]-.5||dist>r+1)continue;
+      const axis=A[0]+(B[0]-A[0])*Math.max(0,Math.min(1,(py-A[1])/side));
+      if(dist<=r)put(X+PAD,Y-bob+PAD,px>axis+.4?shade:main);else if(py>A[1]+2)put(X+PAD,Y-bob+PAD,edge);}}
   for(let s=0;s<W*H;s++)if(owner[s]===1)put(s%W+handDx+PAD,((s/W)|0)-bob+PAD,rgb(s));
 
   // 5) contour : les bords clairs mis à nu sont refermés, les pixels isolés retirés
